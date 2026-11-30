@@ -100,6 +100,16 @@
     </div>
     <div id="rvOut"></div>
 
+    <h2>Adjudication</h2>
+    <p class="muted small">Resolves the boundaries on which the two annotators still disagree, by a blind adjudicator. <b>Prepare</b> freezes the set from the annotators' final segmentations (submissions with your corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a random id. The adjudicator (added under Annotators with the role <i>Adjudicator</i>) signs in on <a href="adjudicate.html">adjudicate.html</a>, sees each window with the fixed CUTs and the disputed positions, but never who made a CUT or anything from the judges, and decides <i>Cut</i>, <i>No cut</i> or <i>Ambiguous</i> with a reason. Decisions are stored append-only in their own sheet; the annotators' records and your corrections are never changed. The set can be prepared again only until the first decision is saved.</p>
+    <div class="agr-box">
+      <div class="agr-row"><button type="button" class="btn sm" id="adjPrepare">Prepare adjudication</button> <button type="button" class="link small" id="adjReload">Reload</button></div>
+      <div class="small" id="adjInfo"></div>
+      <div class="agr-row"><label class="small">Gold from adjudicator <select id="adjWho" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"></select></label> <label class="small">Ambiguous positions <select id="adjAmb" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"><option value="drop">no CUT (default)</option><option value="cut">CUT</option></select></label>
+        <button type="button" class="btn sm" id="adjGold" disabled>Download gold segmentation (gold.json)</button> <button type="button" class="link small" id="adjLog" disabled>Download adjudication log</button></div>
+    </div>
+    <div id="adjOut"></div>
+
     <h2>Agreement (live)</h2>
     <p class="muted small">Inter-annotator and human–LLM agreement, recomputed from the submitted windows every time this page loads or refreshes. The code is a line-by-line port of Part B of <code>taskA_human_validation.ipynb</code> (same units, metrics, tolerance, preregistered thresholds; checked against the notebook to floating-point precision). Only the bootstrap intervals and the chance floor use a different random-number generator, so they can differ from the notebook in the third decimal. <b>Report the numbers Part B prints.</b> By default the metrics use your corrections where you made one (option: original submissions only). Until every annotator has submitted every window, everything here is provisional and computed on the windows that all selected annotators have submitted: every metric appears from the first such window, while bootstrap intervals, p-values and the preregistered verdicts appear from the second (one window cannot give an interval).</p>
     <div class="agr-box">
@@ -144,10 +154,11 @@
     <form class="adm-form" id="addForm">
       <label>Email <input id="newId" type="email" placeholder="name@example.com" required></label>
       <label>Name (optional) <input id="newName" placeholder="Full name"></label>
+      <label>Role <select id="newRole"><option value="annotator">Annotator</option><option value="adjudicator">Adjudicator</option></select></label>
       <label>Slot <select id="newSlot"></select></label>
-      <button class="btn primary sm" type="submit">Add annotator</button>
+      <button class="btn primary sm" type="submit">Add</button>
     </form>
-    <p class="muted small">The slot decides the annotator's window order (<code>assignments.json</code>) and the name of their export file. Each slot can have one active annotator. Annotators sign in with the email registered here; deactivating keeps their data.</p>
+    <p class="muted small">The slot decides the annotator's window order (<code>assignments.json</code>) and the name of their export file. Each slot can have one active annotator. Annotators sign in with the email registered here; deactivating keeps their data. An <b>adjudicator</b> has no slot: they sign in on <a href="adjudicate.html">adjudicate.html</a> and see only the disputed positions of the adjudication you prepare below; they cannot annotate.</p>
     <div class="tbl-wrap"><table class="grid-tbl" id="annTbl"></table></div>
   </div>
 </main>
@@ -261,7 +272,7 @@
       try { sessionStorage.setItem('tta:admin', $('adminKey').value.trim()); } catch (e) {}
       last = r; $('msg').hidden = true; $('panel').hidden = false;
       render(r);
-      renderAgrAnnotators(); runAgreement(); loadReview();
+      renderAgrAnnotators(); runAgreement(); loadReview(); loadAdj();
     } catch (err) { msg('err', err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message)); }
   }
 
@@ -292,7 +303,7 @@
     const people = r.annotators.filter(a => a.active && a.slot);
     let totSubM = 0, totAct = 0, totRemain = 0;
     let h = '<thead><tr><th>Annotator</th><th>Slot</th><th>Progress</th><th>Warm-up</th><th>Windows</th><th>Flags</th><th>Active time</th><th>Median / window</th><th>Last activity</th><th>Est. remaining</th><th>Cost so far</th></tr></thead><tbody>';
-    r.annotators.forEach(a => {
+    r.annotators.filter(a => a.role !== 'adjudicator').forEach(a => {
       const ws = bySlotEmail[a.annotator_id] || [];
       const sub = ws.filter(w => w.status === 'submitted');
       const subM = sub.filter(w => !w.practice);
@@ -334,8 +345,8 @@
   }
 
   function renderAnnotators(r) {
-    $('annTbl').innerHTML = '<thead><tr><th>Email</th><th>Name</th><th>Slot</th><th>Active</th><th>Created</th><th></th></tr></thead><tbody>' +
-      r.annotators.map(a => '<tr><td><b>' + esc(a.annotator_id) + '</b></td><td>' + esc(a.name) + '</td><td><select data-slot="' + esc(a.annotator_id) + '">' + slotOptions(a.slot) + '</select></td><td>' + (a.active ? 'yes' : 'no') + '</td><td class="small muted">' + esc(String(a.created_at).slice(0, 10)) + '</td>' +
+    $('annTbl').innerHTML = '<thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Slot</th><th>Active</th><th>Created</th><th></th></tr></thead><tbody>' +
+      r.annotators.map(a => '<tr><td><b>' + esc(a.annotator_id) + '</b></td><td>' + esc(a.name) + '</td><td>' + (a.role === 'adjudicator' ? '<b>adjudicator</b>' : 'annotator') + '</td><td>' + (a.role === 'adjudicator' ? '<span class="muted">—</span>' : '<select data-slot="' + esc(a.annotator_id) + '">' + slotOptions(a.slot) + '</select>') + '</td><td>' + (a.active ? 'yes' : 'no') + '</td><td class="small muted">' + esc(String(a.created_at).slice(0, 10)) + '</td>' +
         '<td><button class="link small" data-active="' + esc(a.annotator_id) + '" data-to="' + (a.active ? '' : '1') + '">' + (a.active ? 'Deactivate' : 'Activate') + '</button></td></tr>').join('') + '</tbody>';
   }
 
@@ -350,7 +361,8 @@
   $('addForm').addEventListener('submit', async e => {
     e.preventDefault();
     try {
-      const r = await api('admin_add_annotator', { annotator_id: $('newId').value.trim().toLowerCase(), name: $('newName').value.trim(), slot: $('newSlot').value });
+      const role = $('newRole').value;
+      const r = await api('admin_add_annotator', { annotator_id: $('newId').value.trim().toLowerCase(), name: $('newName').value.trim(), role, slot: role === 'adjudicator' ? '' : $('newSlot').value });
       msg('', 'Added <b>' + esc(r.annotator_id) + '</b>. They can now sign in with this email.');
       $('newId').value = ''; $('newName').value = ''; load();
     } catch (err) { msg('err', esc(errText(err.code || err.message))); }
@@ -559,6 +571,70 @@
     if (e.target.id === 'corrHist') { await loadReview(); download('taskA_corrections_' + D.id + '_' + new Date().toISOString().slice(0, 10) + '.json', { dataset_id: D.id, downloaded_at: new Date().toISOString(), corrections: RV.corr }); }
   });
 
+
+  // ---------------- adjudication ----------------
+  // Disputed positions come from the annotators' FINAL segmentations (effective(): a valid correction, else the
+  // submission). The snapshot sent to the backend holds positions only, never who made a CUT.
+  const ADJ = { status: null };
+  const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6))).map(b => b.toString(16).padStart(2, '0')).join('');
+  async function loadAdj() {
+    try { ADJ.status = await api('admin_adj_status'); } catch (err) { ADJ.status = null; $('adjInfo').innerHTML = '<span class="note warn small">The backend does not know adjudication yet: deploy the updated <code>backend/Code.gs</code> (New version).</span>'; $('adjPrepare').disabled = true; return; }
+    $('adjPrepare').disabled = false; renderAdj();
+  }
+  function adjDecisions() {   // latest decision per (adjudicator, dispute)
+    const out = {}; (ADJ.status ? ADJ.status.decisions : []).forEach(d => { (out[d.adjudicator_id] = out[d.adjudicator_id] || {})[d.dispute_id] = d; }); return out;
+  }
+  function renderAdj() {
+    const S = ADJ.status; if (!S) return;
+    const adjs = (last ? last.annotators : []).filter(a => a.role === 'adjudicator');
+    const D2 = adjDecisions(), who = Array.from(new Set(adjs.map(a => a.annotator_id).concat(Object.keys(D2))));
+    $('adjWho').innerHTML = who.map(w => '<option>' + esc(w) + '</option>').join('') || '<option value="">no adjudicator yet</option>';
+    if (!S.snapshot_id) { $('adjInfo').innerHTML = 'Not prepared yet.' + (adjs.length ? '' : ' Add an adjudicator under <b>Annotators</b> (role <i>Adjudicator</i>).'); $('adjOut').innerHTML = ''; $('adjGold').disabled = $('adjLog').disabled = true; return; }
+    const all = S.items.reduce((t, it) => t.concat(it.disputes.map(d => ({ item_id: it.item_id, id: d.id }))), []), nAgreed = S.items.reduce((t, it) => t + it.agreed.length, 0);
+    $('adjInfo').innerHTML = 'Prepared ' + esc(String(S.snapshot_id).slice(0, 16).replace('T', ' ')) + ' UTC from ' + esc(S.items[0] && S.items[0].source || 'final segmentations') + ': <b>' + S.items.length + '</b> windows, <b>' + nAgreed + '</b> agreed CUTs (fixed), <b>' + all.length + '</b> disputed positions.';
+    let h = '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Cut</th><th>No cut</th><th>Ambiguous</th><th>Without reason</th><th>Last decision</th></tr></thead><tbody>' +
+      who.map(w => { const m = D2[w] || {}, v = Object.values(m), c = k => v.filter(x => x.decision === k).length, lastTs = v.reduce((t, x) => x.server_ts > t ? x.server_ts : t, '');
+        return '<tr><td><b>' + esc(w) + '</b></td><td class="nm">' + v.length + ' / ' + all.length + '</td><td class="nm">' + c('cut') + '</td><td class="nm">' + c('no_cut') + '</td><td class="nm">' + c('ambiguous') + '</td><td class="nm">' + v.filter(x => !x.reason).length + '</td><td class="small">' + esc(String(lastTs).slice(0, 16).replace('T', ' ')) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    if (who.length >= 2) {   // agreement between the first two adjudicators on positions both decided (cut vs not cut)
+      const [a, b] = who, both = all.filter(x => D2[a] && D2[a][x.id] && D2[b] && D2[b][x.id]);
+      if (both.length) {
+        const yes = (w, x) => D2[w][x.id].decision === 'cut', agree = both.filter(x => yes(a, x) === yes(b, x)).length, po = agree / both.length;
+        const pa = both.filter(x => yes(a, x)).length / both.length, pb = both.filter(x => yes(b, x)).length / both.length, pe = pa * pb + (1 - pa) * (1 - pb);
+        h += '<p class="small">Adjudicator agreement (' + esc(a) + ' vs ' + esc(b) + ', ' + both.length + ' positions both decided; cut vs not cut): <b>' + Math.round(po * 100) + '%</b>, Cohen\'s κ = <b>' + (pe < 1 ? ((po - pe) / (1 - pe)).toFixed(3) : '—') + '</b>.</p>';
+      }
+    }
+    $('adjOut').innerHTML = h; $('adjGold').disabled = !who.length; $('adjLog').disabled = false;
+  }
+  $('adjReload').addEventListener('click', loadAdj);
+  $('adjPrepare').addEventListener('click', async () => {
+    await loadReview();
+    const people = reviewers().filter(a => a.slot);
+    if (people.length !== 2) return msg('err', 'Adjudication needs exactly two active annotators with a slot (found ' + people.length + ').');
+    const ids = reviewIds(), items = [], missing = [];
+    ids.forEach(id => {
+      const e1 = effective(people[0].annotator_id, id), e2 = effective(people[1].annotator_id, id), item = D.byId[id];
+      if (!e1 || !e2) { missing.push(id); return; }
+      const c1 = new Set(snapCuts(item, e1.cuts)), c2 = new Set(snapCuts(item, e2.cuts));
+      const agreed = Array.from(c1).filter(x => c2.has(x)).sort((x, y) => x - y);
+      const disputes = Array.from(new Set(Array.from(c1).concat(Array.from(c2)))).filter(x => !(c1.has(x) && c2.has(x))).sort((x, y) => x - y).map(pos => ({ id: rid(), pos }));
+      items.push({ item_id: id, agreed, disputes });
+    });
+    if (missing.length) return msg('err', 'Both annotators must have submitted every window first (' + missing.length + ' missing: ' + missing.map(esc).join(', ') + ').');
+    const nD = items.reduce((t, it) => t + it.disputes.length, 0), nA = items.reduce((t, it) => t + it.agreed.length, 0), nC = items.length;
+    if (!confirm('Prepare the adjudication from the final segmentations of ' + people.map(a => a.slot).join(' and ') + '?\n\n' + nC + ' windows, ' + nA + ' agreed CUTs (fixed), ' + nD + ' disputed positions.\n\nThis replaces a previous set only if no decision has been saved yet.')) return;
+    try { await api('admin_adj_prepare', { items, source: 'final segmentations of ' + people.map(a => a.slot).join(', ') + ' (corrections applied)' }); msg('', 'Adjudication prepared: ' + nD + ' disputed positions in ' + nC + ' windows.'); loadAdj(); }
+    catch (err) { msg('err', err.code === 'has_decisions' ? 'Decisions have already been saved for the current set, so it cannot be replaced.' : 'Could not prepare: ' + esc(err.code || err.message)); }
+  });
+  $('adjGold').addEventListener('click', async () => {
+    await loadAdj(); const S = ADJ.status, w = $('adjWho').value, D2 = (adjDecisions()[w] || {}), amb = $('adjAmb').value;
+    const undecided = [], gold = S.items.map(it => { const cuts = it.agreed.slice();
+      it.disputes.forEach(d => { const x = D2[d.id]; if (!x) undecided.push(it.item_id + '@' + d.pos); else if (x.decision === 'cut' || (x.decision === 'ambiguous' && amb === 'cut')) cuts.push(d.pos); });
+      return { item_id: it.item_id, cuts: cuts.sort((a, b) => a - b) }; });
+    if (undecided.length && !confirm(undecided.length + ' disputed position(s) are not decided yet by ' + w + '; they will be left without a CUT. Download anyway?')) return;
+    const order = reviewIds(); gold.sort((a, b) => order.indexOf(a.item_id) - order.indexOf(b.item_id));
+    download('gold.json', gold);
+  });
+  $('adjLog').addEventListener('click', async () => { await loadAdj(); download('taskA_adjudication_' + D.id + '_' + new Date().toISOString().slice(0, 10) + '.json', { dataset_id: D.id, downloaded_at: new Date().toISOString(), ambiguous_rule: $('adjAmb').value, status: ADJ.status }); });
   // ---------------- agreement (live) ----------------
   const MX = window.TaskAMetrics;
   const REF_KEY = () => 'tta:refs:' + D.id;

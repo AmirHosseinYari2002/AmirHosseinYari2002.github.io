@@ -7,6 +7,7 @@ researcher page exports one file per annotator in exactly the format Part B read
 | File | Purpose |
 |---|---|
 | `index.html`, `app.js`, `styles.css` | Annotator site: email sign-in → guidelines → warm-up (2 passages with feedback) → study windows |
+| `adjudicate.html` | Adjudicator page: blind decisions on the disputed boundaries (see *Adjudication* below) |
 | `admin.html` | Researcher page: add annotators and their slot, progress, workload & cost estimate, reopen a window, export `A1.json`, `A2.json`, … |
 | `data/items.json`, `data/assignments.json` | Copied from `TaskA/platform/` (written by Part A); `assignments.json` gives both annotators A1's order (see below). Nothing that un-blinds an item is here |
 | `config.js` | Backend URL, contact email, dry-run banner |
@@ -57,7 +58,7 @@ Report this deviation from the per-annotator random order with the study design.
 ## Backend
 
 1. Open the Google Sheet behind the web app → Extensions → Apps Script. Replace the code with `backend/Code.gs`.
-   (Needed once for researcher corrections; until then the review section is read-only.)
+   (Needed for researcher corrections and adjudication; until then those sections are read-only or unavailable.)
 2. Deploy → Manage deployments → Edit (pencil) → Version: **New version** → Deploy. The URL stays the same.
    (First-time setup: run `setup` once to print the admin key, then Deploy → New deployment → Web app,
    Execute as **Me**, access **Anyone**, and put the `/exec` URL in `config.js`.)
@@ -91,6 +92,19 @@ Report this deviation from the per-annotator random order with the study design.
     corrected layer (same format plus `corrected` and `correction_revision`; keep it apart, e.g. in
     `TaskA/annotations_corrected/`, or use it as `A1.json` in a separate Part B run).
   * Report inter-annotator reliability on the original submissions; describe corrected data as researcher-adjudicated.
+* **Adjudication:** resolves the boundaries on which the two annotators still disagree, by a blind adjudicator.
+  * Add the adjudicator under *Annotators* with the role **Adjudicator** (no slot). They sign in on `adjudicate.html`
+    and cannot annotate; annotators cannot open the adjudication.
+  * **Prepare adjudication** freezes the set from the annotators' final segmentations (submissions with the researcher
+    corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a
+    random id (sheet `AdjItems`). The adjudicator never sees who made a CUT, nor anything from the LLM judges.
+  * For each disputed position the adjudicator chooses *Cut*, *No cut* or *Ambiguous* with a reason (and an optional
+    note). Decisions are appended to the `Adjudications` sheet; the latest per position counts. The set can be prepared
+    again only until the first decision is saved.
+  * The researcher page shows progress per adjudicator and, with two adjudicators, their agreement (percentage and
+    Cohen's κ, cut vs not cut). **Download gold segmentation** gives `gold.json` in the Part B format: the fixed CUTs
+    plus the positions decided *Cut* (ambiguous: no CUT by default, or CUT); **Download adjudication log** gives every
+    decision. Annotators' records and corrections are never changed.
 * *Download every record* gives an archive of the dataset (drafts, timestamps, window SHA-1s that
   match `key.csv`'s `window_sha1`).
 * **Agreement (live):** inter-annotator and human–LLM agreement, recomputed from the submitted windows on every
