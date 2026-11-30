@@ -129,7 +129,8 @@
       go('');
     } catch (err) {
       S = null;
-      note(n, 'err', err.code === 'auth' ? 'This email is not registered for the study. Use the address you gave the researcher, or contact them.' : 'Could not reach the server. Check your connection and try again.');
+      note(n, 'err', err.code === 'auth' ? 'This email is not registered for the study. Use the address you gave the researcher, or contact them.' :
+        err.code === 'adjudicator_account' ? 'This email is registered as an adjudicator. Please use the <a href="adjudicate.html">adjudication page</a>.' : 'Could not reach the server. Check your connection and try again.');
     } finally { $('signinBtn').disabled = false; }
   });
   $('signOutBtn').addEventListener('click', () => {

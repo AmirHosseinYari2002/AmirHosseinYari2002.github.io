@@ -14,6 +14,11 @@
  *   Annotators — email, name, active, slot (A1, A2, … = the annotator's item order in assignments.json)
  *   Windows    — latest state per (annotator, dataset, item): cuts, flags, status, active time
  *   Events     — append-only history (every submit stores the full payload)
+ *   AdjItems    — the frozen adjudication set: per window, the CUTs both annotators made (fixed) and the disputed
+ *                positions (made by only one annotator), under random ids. Who made a disputed CUT is NOT stored here
+ *                and is never sent to the adjudicator. A new snapshot replaces the old one only before any decision.
+ *   Adjudications — append-only decisions of the adjudicator(s): cut / no_cut / ambiguous, reason, note. The latest
+ *                row per (snapshot, adjudicator, dispute) is the current decision.
  *   Corrections — append-only researcher corrections. Every save or revert adds one row with the corrected
  *                CUTs and a copy of the annotator's submitted CUTs at that moment; rows are never edited or
  *                deleted. The latest row per (dataset, annotator, item) is the current correction. Correction
@@ -23,13 +28,15 @@
  */
 
 const SHEETS = {
-  Annotators: ['annotator_id', 'access_code', 'name', 'active', 'created_at', 'slot'],
+  Annotators: ['annotator_id', 'access_code', 'name', 'active', 'created_at', 'slot', 'role'],
   Windows: ['annotator_id', 'slot', 'dataset_id', 'item_id', 'practice', 'status', 'cuts_json', 'flags_json',
     'n_cuts', 'n_flags', 'active_ms', 'read_pct', 'window_sha1', 'client_updated', 'server_updated',
     'submitted_at', 'version', 'meta_json'],
   Events: ['server_ts', 'annotator_id', 'slot', 'dataset_id', 'item_id', 'action', 'status', 'n_cuts', 'n_flags', 'payload_json'],
   Corrections: ['server_ts', 'dataset_id', 'item_id', 'annotator_id', 'slot', 'revision', 'action', 'cuts_json', 'n_cuts',
-    'original_cuts_json', 'original_version', 'original_submitted_at', 'window_sha1', 'note', 'corrected_by']
+    'original_cuts_json', 'original_version', 'original_submitted_at', 'window_sha1', 'note', 'corrected_by'],
+  AdjItems: ['snapshot_id', 'created_at', 'dataset_id', 'item_id', 'agreed_json', 'disputes_json', 'source'],
+  Adjudications: ['server_ts', 'snapshot_id', 'dataset_id', 'item_id', 'dispute_id', 'position', 'adjudicator_id', 'decision', 'reason', 'note']
 };
 
 function setup() {
@@ -87,6 +94,13 @@ function doPost(e) {
     const who = auth_(body.annotator_id);
     if (!who) return out_({ ok: false, error: 'auth' });
     const ds = String(body.dataset_id || '');
+    if (a === 'adj_login') return out_(who.role === 'adjudicator' ? { ok: true, name: who.name } : { ok: false, error: 'not_adjudicator' });
+    if (a === 'adj_load' || a === 'adj_decide') {
+      if (who.role !== 'adjudicator') return out_({ ok: false, error: 'not_adjudicator' });
+      if (!ds) return out_({ ok: false, error: 'no_dataset' });
+      return out_(a === 'adj_load' ? adjLoad_(who, ds) : adjDecide_(who, ds, body));
+    }
+    if (who.role === 'adjudicator') return out_({ ok: false, error: 'adjudicator_account' });   // no annotation actions
     if (a === 'login') return out_({ ok: true, name: who.name, slot: who.slot, progress: progress_(who.annotator_id, ds), warmup_done: warmupDone_(who.annotator_id) });
     if (!ds) return out_({ ok: false, error: 'no_dataset' });
     if (a === 'load') return out_(load_(who.annotator_id, ds, String(body.item_id || '')));
@@ -110,7 +124,7 @@ function auth_(id) {
   if (!id) return null;
   const r = rows_('Annotators').filter(function (x) { return normEmail_(x.annotator_id) === id; })[0];
   if (!r || !isActive_(r)) return null;
-  return { annotator_id: id, name: r.name, slot: String(r.slot || '') };
+  return { annotator_id: id, name: r.name, slot: String(r.slot || ''), role: String(r.role || '') === 'adjudicator' ? 'adjudicator' : 'annotator' };
 }
 
 function find_(id, ds, itemId) {
@@ -173,6 +187,37 @@ function event_(who, ds, itemId, action, status, nCuts, nFlags, payload) {
     action: action, status: status, n_cuts: nCuts, n_flags: nFlags, payload_json: payload ? JSON.stringify(payload).slice(0, 49000) : '' });
 }
 
+// ---------------- adjudication ----------------
+function activeSnapshot_(ds) {
+  const items = rows_('AdjItems').filter(function (x) { return x.dataset_id === ds; });
+  if (!items.length) return null;
+  const sid = items.map(function (x) { return String(x.snapshot_id); }).sort().pop();
+  return { snapshot_id: sid, items: items.filter(function (x) { return String(x.snapshot_id) === sid; }) };
+}
+function adjLoad_(who, ds) {
+  const snap = activeSnapshot_(ds);
+  if (!snap) return { ok: true, snapshot_id: null, items: [], decisions: {} };
+  const dec = {};
+  rows_('Adjudications').forEach(function (x) {
+    if (x.dataset_id === ds && String(x.snapshot_id) === snap.snapshot_id && normEmail_(x.adjudicator_id) === who.annotator_id)
+      dec[x.dispute_id] = { decision: x.decision, reason: x.reason, note: x.note, server_ts: x.server_ts };   // later rows win
+  });
+  return { ok: true, snapshot_id: snap.snapshot_id, decisions: dec, items: snap.items.map(function (x) {
+    return { item_id: String(x.item_id), agreed: JSON.parse(x.agreed_json || '[]'), disputes: JSON.parse(x.disputes_json || '[]') }; }) };
+}
+function adjDecide_(who, ds, body) {
+  const snap = activeSnapshot_(ds);
+  if (!snap || String(body.snapshot_id) !== snap.snapshot_id) return { ok: false, error: 'snapshot_changed' };
+  const decision = String(body.decision || '');
+  if (['cut', 'no_cut', 'ambiguous'].indexOf(decision) < 0) return { ok: false, error: 'bad_decision' };
+  const it = snap.items.filter(function (x) { return String(x.item_id) === String(body.item_id); })[0];
+  const d = it && JSON.parse(it.disputes_json || '[]').filter(function (x) { return x.id === String(body.dispute_id); })[0];
+  if (!d) return { ok: false, error: 'not_found' };
+  writeRow_('Adjudications', { server_ts: now_(), snapshot_id: snap.snapshot_id, dataset_id: ds, item_id: String(body.item_id), dispute_id: d.id,
+    position: d.pos, adjudicator_id: who.annotator_id, decision: decision, reason: String(body.reason || '').slice(0, 80), note: String(body.note || '').slice(0, 2000) });
+  return { ok: true, server_ts: now_() };
+}
+
 // ---------------- researcher ----------------
 function admin_(body) {
   const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
@@ -189,14 +234,15 @@ function admin_(body) {
       .map(function (x) { return { annotator_id: x.annotator_id, slot: x.slot, item_id: String(x.item_id), practice: x.practice === true || String(x.practice).toLowerCase() === 'true',
         status: x.status, n_cuts: x.n_cuts, n_flags: x.n_flags, active_ms: Number(x.active_ms) || 0, read_pct: x.read_pct, server_updated: x.server_updated, submitted_at: x.submitted_at }; });
     return { ok: true, datasets: datasets, windows: windows,
-      annotators: ann().map(function (x) { return { annotator_id: normEmail_(x.annotator_id), name: x.name, active: isActive_(x), slot: String(x.slot || ''), created_at: x.created_at, warmup_done: warmupDone_(normEmail_(x.annotator_id)) }; }) };
+      annotators: ann().map(function (x) { return { annotator_id: normEmail_(x.annotator_id), name: x.name, active: isActive_(x), slot: String(x.slot || ''), role: String(x.role || '') === 'adjudicator' ? 'adjudicator' : 'annotator', created_at: x.created_at, warmup_done: warmupDone_(normEmail_(x.annotator_id)) }; }) };
   }
   if (a === 'admin_add_annotator') {
-    const id = normEmail_(body.annotator_id), slot = String(body.slot || '');
+    const id = normEmail_(body.annotator_id), role = body.role === 'adjudicator' ? 'adjudicator' : 'annotator';
+    const slot = role === 'adjudicator' ? '' : String(body.slot || '');
     if (!isEmail_(id)) return { ok: false, error: 'bad_id' };
     if (findAnn(id)) return { ok: false, error: 'exists' };
     if (slotTaken(slot, id)) return { ok: false, error: 'slot_taken' };
-    writeRow_('Annotators', { annotator_id: id, access_code: '', name: String(body.name || ''), active: true, created_at: now_(), slot: slot });
+    writeRow_('Annotators', { annotator_id: id, access_code: '', name: String(body.name || ''), active: true, created_at: now_(), slot: slot, role: role });
     return { ok: true, annotator_id: id };
   }
   if (a === 'admin_set_slot') {
@@ -235,6 +281,28 @@ function admin_(body) {
       original_version: r.version, original_submitted_at: r.submitted_at, window_sha1: r.window_sha1,
       note: String(body.note || '').slice(0, 2000), corrected_by: String(body.corrected_by || '').slice(0, 120) });
     return { ok: true, revision: prev.length + 1 };
+  }
+  if (a === 'admin_adj_prepare') {
+    // Freeze the disputed positions (computed by the researcher page from the final annotations). Refused once any
+    // decision exists for the current snapshot, so decisions always refer to the set the adjudicator saw.
+    const snap = activeSnapshot_(ds);
+    if (snap && rows_('Adjudications').some(function (x) { return x.dataset_id === ds && String(x.snapshot_id) === snap.snapshot_id; }))
+      return { ok: false, error: 'has_decisions' };
+    const items = body.items || [], sid = now_();
+    if (!items.length) return { ok: false, error: 'no_items' };
+    items.forEach(function (it) {
+      writeRow_('AdjItems', { snapshot_id: sid, created_at: sid, dataset_id: ds, item_id: String(it.item_id),
+        agreed_json: JSON.stringify((it.agreed || []).map(Number)), disputes_json: JSON.stringify((it.disputes || []).map(function (d) { return { id: String(d.id), pos: Number(d.pos) }; })),
+        source: String(body.source || '') });
+    });
+    return { ok: true, snapshot_id: sid };
+  }
+  if (a === 'admin_adj_status') {
+    const snap = activeSnapshot_(ds);
+    return { ok: true, snapshot_id: snap ? snap.snapshot_id : null,
+      items: snap ? snap.items.map(function (x) { return { item_id: String(x.item_id), agreed: JSON.parse(x.agreed_json || '[]'), disputes: JSON.parse(x.disputes_json || '[]'), source: x.source }; }) : [],
+      decisions: rows_('Adjudications').filter(function (x) { return x.dataset_id === ds && snap && String(x.snapshot_id) === snap.snapshot_id; }).map(function (x) {
+        return { server_ts: x.server_ts, item_id: String(x.item_id), dispute_id: x.dispute_id, position: Number(x.position), adjudicator_id: normEmail_(x.adjudicator_id), decision: x.decision, reason: x.reason, note: x.note }; }) };
   }
   if (a === 'admin_corrections') {
     // The full, append-only correction history of this dataset (oldest first).

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACE · Task A · Adjudication</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .adj-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+  @media (max-width: 980px) { .adj-grid { grid-template-columns: 1fr; } }
+  .adj-text .trace { font-size: 16.5px; line-height: 2.05; }
+  .adj-text .cut { cursor: default; }
+  .adj-text .cut:hover { text-decoration: none; background: var(--cut-bg); color: var(--cut-ink); border-color: var(--cut-line); }
+  .cut.fixed { background: #eef0ea; border-color: #d6dacd; color: #7b867e; font-size: 10px; padding: 3px 5px 2px; }
+  .cut.dsp { background: #fff3d6; border-color: #e6bf62; color: #7a5300; cursor: pointer; }
+  .cut.dsp.d-cut { background: #dcefe3; border-color: #8fc7a2; color: #1d6b3d; }
+  .cut.dsp.d-no_cut { background: #fff; border-style: dashed; border-color: #c9a39e; color: #a0524a; text-decoration: line-through; }
+  .cut.dsp.d-ambiguous { background: #ececef; border-color: #b9b9c2; color: #555; }
+  .cut.dsp.sel { box-shadow: 0 0 0 3px #f2d48a; }
+  .dlist { display: grid; gap: 10px; max-height: calc(100vh - 160px); overflow: auto; position: sticky; top: 16px; }
+  .dcard { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 10px 12px; font-size: 14px; }
+  .dcard.sel { border-color: #e6bf62; box-shadow: 0 0 0 1px #e6bf62 inset; }
+  .dcard .ctx { font-family: var(--serif); font-size: 14.5px; color: #33443a; margin: 4px 0 8px; line-height: 1.5; }
+  .dcard .ctx mark { background: #fff3d6; border: 1px solid #e6bf62; border-radius: 3px; padding: 0 3px; font-family: var(--sans); font-size: 11px; font-weight: 700; color: #7a5300; }
+  .dcard .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dcard button.opt { font: inherit; font-size: 13px; border: 1px solid var(--line-2); background: #fff; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+  .dcard button.opt.on.cut { background: #dcefe3; border-color: #8fc7a2; color: #1d6b3d; font-weight: 600; }
+  .dcard button.opt.on.no_cut { background: #f7e4e1; border-color: #d9a49c; color: #8a2a20; font-weight: 600; }
+  .dcard button.opt.on.ambiguous { background: #ececef; border-color: #b9b9c2; color: #444; font-weight: 600; }
+  .dcard select, .dcard input { font: inherit; font-size: 13px; border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; background: #fff; }
+  .dcard input { flex: 1; min-width: 120px; }
+  .dcard .st { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .wlist { display: grid; gap: 8px; margin: 14px 0 28px; }
+  .wrow { display: grid; grid-template-columns: 54px 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  .wrow .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; width: 140px; } .wrow .bar span { display: block; height: 100%; background: var(--green); }
+  .problem-box { background: #f6f7f2; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 14.5px; margin-bottom: 14px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="dry-banner" id="dryBanner" hidden></div>
+<header class="top"><div class="wrap top-in"><a class="brand" href="adjudicate.html" style="text-decoration:none">TRACE <span>/ Task A · Adjudication</span></a>
+  <nav class="toplinks" id="topnav" hidden><button type="button" id="toList">All windows</button><span class="who" id="whoChip"></span><button type="button" id="signOut" class="quiet">Sign out</button></nav></div></header>
+<main>
+
+<section id="v-signin" class="wrap view">
+  <h1 class="h1">Adjudication</h1>
+  <p class="muted">Sign in with the email address the researcher registered for you as adjudicator.</p>
+  <form class="signin card" id="signinForm" autocomplete="on" style="max-width:520px">
+    <label>Email address <input id="inId" type="email" autocomplete="email" required spellcheck="false" autocapitalize="off" placeholder="you@example.com"></label>
+    <div class="note" id="signinNote" hidden></div>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</section>
+
+<section id="v-list" class="wrap view" hidden>
+  <h1 class="h1">Disputed boundaries</h1>
+  <div class="note" style="margin:6px 0 10px">
+    <b>Your task.</b> Two annotators segmented each window independently. Where they <b>agreed</b>, the boundary is fixed (small grey marks).
+    Where only one of them placed a CUT, the position is <b>disputed</b> (numbered, yellow). For each disputed position decide, following the annotation guidelines:
+    <b>Cut</b> (a new segment starts here), <b>No cut</b>, or <b>Ambiguous</b> (the guidelines genuinely allow both; use sparingly), and give the reason.
+    You are not told which annotator made a disputed CUT, and nothing from any automatic system is shown. Decisions are saved immediately; you can change them at any time.
+  </div>
+  <div class="facts" id="listFacts"></div>
+  <div class="wlist" id="wlist"></div>
+</section>
+
+<section id="v-win" class="wrap view" hidden>
+  <div class="facts" id="winFacts" style="margin-bottom:10px"></div>
+  <div class="adj-grid">
+    <div class="adj-text">
+      <div class="cap">Problem</div><div class="problem-box" id="problem"></div>
+      <details style="margin-bottom:12px"><summary class="small muted" style="cursor:pointer">Preceding text (context, not to be segmented)</summary><div class="context"><div class="context-text" id="context"></div></div></details>
+      <div class="cap">Window</div>
+      <div class="trace shade" id="trace"></div>
+      <div class="row" style="display:flex;gap:10px;margin-top:18px"><button class="btn sm" id="prevWin">◀ Previous window</button><button class="btn sm" id="nextWin">Next window ▶</button></div>
+    </div>
+    <div class="dlist" id="dlist"></div>
+  </div>
+</section>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CFG = window.TASK_CONFIG || {}, API = (CFG.apiUrl || '').trim();
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  if (CFG.dryRun) { $('dryBanner').textContent = 'Test data. ' + (CFG.datasetLabel || ''); $('dryBanner').hidden = false; }
+  const REASONS = {
+    cut: ['New operation or step starts', 'Calculation of another quantity starts', 'Check / verification starts', 'Correction or backtracking starts', 'Answer or final commitment', 'Other (see note)'],
+    no_cut: ['Same operation or calculation continues', 'Lead-in belongs to its content', 'Inside a formula or expression', 'Restated givens or recalled facts (one unit)', 'Accidental or misplaced CUT', 'Other (see note)'],
+    ambiguous: ['Guidelines allow both', 'Other (see note)']
+  };
+  const S = { id: '', items: [], byId: {}, snap: null, adj: [], dec: {}, cur: '', sel: '' };
+  async function api(action, extra) {
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action, annotator_id: S.id, dataset_id: CFG.datasetId }, extra || {})) });
+    const j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error || 'error'), { code: j.error }); return j;
+  }
+  function show(v) { ['signin', 'list', 'win'].forEach(x => { $('v-' + x).hidden = x !== v; }); $('topnav').hidden = v === 'signin'; window.scrollTo(0, 0); }
+  async function loadItems() { const items = await fetch('data/items.json', { cache: 'no-cache' }).then(r => r.json()); items.forEach(i => { S.byId[i.item_id] = i; }); }
+  async function start() {
+    const r = await api('adj_load');
+    S.snap = r.snapshot_id; S.dec = r.decisions || {};
+    const order = (await fetch('data/assignments.json', { cache: 'no-cache' }).then(x => x.json()));
+    const first = order[Object.keys(order)[0]] || [];
+    S.adj = (r.items || []).filter(it => S.byId[it.item_id]).sort((a, b) => first.indexOf(a.item_id) - first.indexOf(b.item_id));
+    $('whoChip').textContent = S.id;
+    renderList(); show('list');
+  }
+  const done = it => it.disputes.filter(d => S.dec[d.id]).length;
+  function renderList() {
+    if (!S.snap) { $('listFacts').innerHTML = ''; $('wlist').innerHTML = '<div class="note warn">The researcher has not prepared the adjudication yet. Please come back later.</div>'; return; }
+    const tot = S.adj.reduce((t, it) => t + it.disputes.length, 0), dn = S.adj.reduce((t, it) => t + done(it), 0);
+    $('listFacts').innerHTML = '<span><b>' + dn + ' / ' + tot + '</b> disputed positions decided</span><span><b>' + S.adj.length + '</b> windows</span>';
+    $('wlist').innerHTML = S.adj.map((it, k) => { const n = it.disputes.length, d = done(it), p = n ? Math.round(d / n * 100) : 100;
+      return '<div class="wrow"><span class="muted">' + (k + 1) + '</span><span><b>' + esc(it.item_id) + '</b> <span class="muted small">' + n + ' disputed position' + (n === 1 ? '' : 's') + '</span></span><span><div class="bar"><span style="width:' + p + '%"></span></div><span class="small muted">' + d + ' / ' + n + '</span></span><button class="btn sm" data-open="' + esc(it.item_id) + '">' + (d === n && n ? 'Review' : d ? 'Continue' : 'Open') + '</button></div>'; }).join('');
+  }
+  function openWin(id) { S.cur = id; S.sel = ''; renderWin(); show('win'); }
+  function renderWin() {
+    const it = S.adj.find(x => x.item_id === S.cur), item = S.byId[S.cur], k = S.adj.indexOf(it);
+    $('winFacts').innerHTML = '<span><b>Window ' + (k + 1) + ' of ' + S.adj.length + '</b> · ' + esc(item.item_id) + ' · ' + done(it) + ' / ' + it.disputes.length + ' decided</span>';
+    $('problem').textContent = item.problem || ''; $('context').textContent = item.context_before || '';
+    const cps = Array.from(item.window_text), st = item.unit_starts, n = cps.length;
+    const fixed = new Set(it.agreed), dsp = new Map(it.disputes.map((d, j) => [d.pos, { d, j }]));
+    let h = st.length && st[0] > 0 ? esc(cps.slice(0, st[0]).join('')) : '', shade = 0;
+    for (let i = 0; i < st.length; i++) {
+      const a = st[i], b = i + 1 < st.length ? st[i + 1] : n, seg = cps.slice(a, b).join(''), q = seg.indexOf('\n');
+      if (fixed.has(a)) { h += '<span class="cut fixed" title="Both annotators cut here (fixed)">·</span>'; shade ^= 1; }
+      if (dsp.has(a)) { const { d, j } = dsp.get(a), dec = S.dec[d.id]; if (dec && dec.decision === 'cut') shade ^= 1;
+        h += '<span class="cut dsp' + (dec ? ' d-' + dec.decision : '') + (S.sel === d.id ? ' sel' : '') + '" data-dsp="' + d.id + '" id="m-' + d.id + '" title="Disputed position ' + (j + 1) + '">' + (j + 1) + '</span>'; }
+      h += '<span class="u' + (shade ? ' s1' : '') + '">' + esc(q < 0 ? seg : seg.slice(0, q)) + '</span>' + (q >= 0 ? esc(seg.slice(q)) : '');
+    }
+    $('trace').innerHTML = h;
+    $('dlist').innerHTML = it.disputes.map((d, j) => {
+      const dec = S.dec[d.id] || {}, before = cps.slice(Math.max(0, d.pos - 120), d.pos).join(''), after = cps.slice(d.pos, d.pos + 90).join('');
+      const opts = ['cut', 'no_cut', 'ambiguous'].map(o => '<button type="button" class="opt ' + o + (dec.decision === o ? ' on' : '') + '" data-dec="' + d.id + '|' + o + '">' + ({ cut: 'Cut', no_cut: 'No cut', ambiguous: 'Ambiguous' }[o]) + '</button>').join('');
+      const rs = dec.decision ? '<select data-reason="' + d.id + '"><option value="">Reason…</option>' + REASONS[dec.decision].map(r => '<option' + (dec.reason === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>' : '';
+      return '<div class="dcard' + (S.sel === d.id ? ' sel' : '') + '" id="c-' + d.id + '"><div class="row"><b>Position ' + (j + 1) + '</b><span class="st" id="st-' + d.id + '">' + (dec.decision ? (dec.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>') : 'not decided') + '</span></div>' +
+        '<div class="ctx">…' + esc(before.replace(/\s+/g, ' ').slice(-110)) + ' <mark>' + (j + 1) + '</mark> ' + esc(after.replace(/\s+/g, ' ').slice(0, 80)) + '…</div>' +
+        '<div class="row">' + opts + '</div>' + (dec.decision ? '<div class="row" style="margin-top:6px">' + rs + '<input data-note="' + d.id + '" placeholder="Note (optional)" value="' + esc(dec.note || '') + '"></div>' : '') + '</div>';
+    }).join('') || '<div class="note">No disputed positions in this window.</div>';
+  }
+  async function save(id, patch) {
+    const it = S.adj.find(x => x.item_id === S.cur), prev = S.dec[id] || {};
+    const next = Object.assign({}, prev, patch); if (patch.decision && patch.decision !== prev.decision) next.reason = '';
+    S.dec[id] = next; S.sel = id; renderWin(); const el = $('st-' + id); if (el) el.textContent = 'saving…';
+    try { await api('adj_decide', { snapshot_id: S.snap, item_id: it.item_id, dispute_id: id, decision: next.decision, reason: next.reason || '', note: next.note || '' });
+      const e2 = $('st-' + id); if (e2) e2.innerHTML = next.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>'; }
+    catch (err) { S.dec[id] = prev; renderWin(); alert(err.code === 'snapshot_changed' ? 'The researcher changed the adjudication set. The page will reload.' : 'Could not save: ' + (err.code || err.message)); if (err.code === 'snapshot_changed') start(); }
+  }
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'); if (o) return openWin(o.dataset.open);
+    const d = e.target.closest('[data-dec]'); if (d) { const [id, v] = d.dataset.dec.split('|'); return save(id, { decision: v }); }
+    const m = e.target.closest('[data-dsp]'); if (m) { S.sel = m.dataset.dsp; renderWin(); const c = $('c-' + S.sel); if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    const c = e.target.closest('.dcard'); if (c && !e.target.closest('select,input,button')) { S.sel = c.id.slice(2); renderWin(); const mk = $('m-' + S.sel); if (mk) mk.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  });
+  document.addEventListener('change', e => {
+    const r = e.target.closest('[data-reason]'); if (r) save(r.dataset.reason, { reason: r.value });
+    const n = e.target.closest('[data-note]'); if (n) save(n.dataset.note, { note: n.value.trim() });
+  });
+  const step = k => { const i = S.adj.findIndex(x => x.item_id === S.cur) + k; if (i >= 0 && i < S.adj.length) openWin(S.adj[i].item_id); };
+  $('prevWin').addEventListener('click', () => step(-1)); $('nextWin').addEventListener('click', () => step(1));
+  $('toList').addEventListener('click', () => { renderList(); show('list'); });
+  $('signOut').addEventListener('click', () => { try { localStorage.removeItem('tta:adj'); } catch (e) {} S.id = ''; show('signin'); });
+  $('signinForm').addEventListener('submit', async e => {
+    e.preventDefault(); S.id = $('inId').value.trim().toLowerCase();
+    try { await api('adj_login'); try { localStorage.setItem('tta:adj', S.id); } catch (x) {} await start(); }
+    catch (err) { const n = $('signinNote'); n.className = 'note err'; n.hidden = false;
+      n.textContent = err.code === 'auth' ? 'This email is not registered. Use the address you gave the researcher.' : err.code === 'not_adjudicator' ? 'This email is registered as an annotator, not as an adjudicator.' : 'Could not reach the server. Check your connection and try again.'; }
+  });
+  loadItems().then(async () => { let id = ''; try { id = localStorage.getItem('tta:adj') || ''; } catch (e) {}
+    if (id && API) { S.id = id; try { await api('adj_login'); await start(); return; } catch (e) {} } show('signin'); });
+})();
+</script>
+</body>
+</html>
