@@ -17,7 +17,7 @@ see *Changing the segmentation* below.
 | `backend/Code.gs` | Google Apps Script backend (Google Sheet: Annotators, Annotations, Log), version 5 |
 | `tools/build_segments.py` | Regenerates `traces.js` |
 | `metrics.js` | Agreement statistics for the researcher page (α, κ, π, AC1, per-label agreement, window bootstrap, claims H / J1 / J2, alt-test, strata); runs in the browser and in Node |
-| `notebooks/taskB_judge_study.ipynb` | Colab notebook: the judge study on the earlier Gemini 3.8 Flash segments (see the note below) |
+| `notebooks/taskB_judge_study.ipynb` | Colab notebook: candidate judges label the gold segments through the package (`anatomy relabel --segments`), cost, `TaskB/judges/<judge>.json` |
 | `analysis/task_b_agreement.py` | Offline agreement report (human–human, optionally one judge) |
 
 ## The data
@@ -57,9 +57,8 @@ after the segments change:
 The site refuses to start (“Task B is being updated”) until the backend reports version 5, so the two can never be
 mixed. **After changing `backend/Code.gs`, deploy a new version** (see *Backend*).
 
-**Judges.** The judge study (`notebooks/`, `TaskB/judges/`) labelled the Gemini 3.8 Flash segments through
-`anatomy relabel`, which can only label a run's own segmentation. Comparing judges with annotators on the gold segments
-needs every judge to label the gold segments, through the package, with the same prompt and context rules.
+**Judges.** The earlier judge study labelled the Gemini 3.8 Flash segments; those results are archived (see the judge
+notebook) and the judges label the gold segments through `anatomy relabel --segments` (v1.8.13).
 
 ## How annotators work
 
@@ -141,50 +140,29 @@ submitted, so it grows window by window. Unit: one segment; a segment flagged wi
 `metrics.js` was checked against `krippendorff` and scikit-learn (α with missing values for 2 and 3 coders, κ,
 macro-F1) to floating-point precision.
 
-## The judge notebook (labels exactly as the package)
+## The judge notebook (labels the gold segments exactly as the package)
 
 `notebooks/taskB_judge_study.ipynb` (Colab; a copy is in `TaskB/notebooks/` on Drive) never segments or prompts a
-model itself; it only runs **reasoning-anatomy v1.8.12** commands (`Reasoning Behavior/reasoning-anatomy-v1.8.12.zip`).
+model itself; it only runs **reasoning-anatomy v1.8.13** (`Reasoning Behavior/reasoning-anatomy-v1.8.13.zip`).
 
-**Resumable.** While a model is labeled, its package run (on the Colab disk) is checkpointed to Drive every
-`CHECKPOINT_MINUTES` (3) as `labels/<judge>/<MODEL>/checkpoint.tar.gz`; the package process is paused for the second
-it takes to copy its folder, so the copy is consistent. After a disconnect, run all cells again and the judge cell:
-finished models are skipped, a running one is restored from its checkpoint and the package continues (tested: a
-hard kill mid-stage, the disk wiped, then resumed with only the remaining requests and byte-identical prompts).
+For each judge and creator model it runs `anatomy relabel --source-run TaskA/judge_study/g3.8-flash/<MODEL>
+--segments gold_segments/<MODEL>.json --label-only-segments` (plus `--allow-unresolved-segments` when the run has
+unresolved boundaries outside the windows):
 
-**Why v1.8.12.** Labeling ran one request at a time: each wave admits one live request per problem but was filled with
-segments of a single problem. v1.8.12 fills a wave with one segment per problem (about 6x faster); prompts and labels
-are unchanged (verified on a finished run: the same 675 requests with byte-identical prompts).
+* the run's own segmentation is replayed exactly; inside each study window its cuts are replaced by the gold cuts
+  (v1.8.13, `IMPORTED_SEGMENTED`); outside the windows nothing changes and those segments are only context;
+* the package's own `05_semantics` labels only the gold segments, with the prompt, earlier context (the whole trace,
+  including the text before the window), referenced-setup context, COMMIT and answer-section rules, validation,
+  retries and receipts of the real pipeline (about 1,070 requests per judge);
+* the package reports `imported_segments_check: passed` (outside the windows identical to the Task A run, inside
+  exactly the gold cuts; gold boundaries inside a native token are moved to the nearest token boundary and counted),
+  and the export maps onto the website's segments one-to-one (checked).
 
-**Why v1.8.11.** The labeling stage capped retries only for some rejection kinds: a judge that kept answering with a
-wrong segment ID was asked the identical prompt again without limit (Gemini 2.5 Flash-Lite: 930 calls for one
-segment). v1.8.11 enforces the documented cap of 3 (then `TECHNICAL_MISSING`), for `anatomy run` and `relabel`.
-Runs are written to the Colab disk while they run and archived to Drive (`labels/<judge>/<MODEL>/run.tar.gz`,
-`export.json`); Gemini judges run at `GEMINI_RPM` (300) requests per minute (pace only).
-
-**Why v1.8.10.** v1.8.9 did not replay two kinds of saved segmentation answers in derived runs (the native-ID
-selections `native_selection_missing_candidate` / `native_selection_low_cut_density` and their split checks), so
-`relabel` stopped (exit 6: *a segmentation request is not among the source run's saved responses*) and `resegment`
-asked them again (Gemini answers vary, so segments could change). v1.8.10 replays every saved answer, and adds
-`relabel --allow-unresolved-segments`: all six Task A Gemini 3.8 Flash runs have a few unresolved boundaries
-(`quality.json`: 34–6,123 tokens per model), which v1.8.9 refused to label at all (exit 3); with the option the
-segments stay exactly the source run's and the ones inside an unresolved boundary are recorded `TECHNICAL_MISSING`.
-`anatomy run` and every recorded result are unchanged (study policy 1.8.8). Tests: `tests/test_derived_replay.py`.
-
-Per creator model:
-
-1. **Checks before anything is paid (section 4):** a replay audit of each Task A run with the package's own rules
-   (every saved segmentation answer must be replayable); the Task A runs must cover all 947 website segments; the
-   website segments inside an unresolved boundary are listed and excluded for every judge (`judge_study/excluded.json`).
-2. **Judges (section 6):** `anatomy check-judge`, then `anatomy relabel --source-run TaskA/judge_study/g3.8-flash/<MODEL>
-   [--allow-unresolved-segments]` (segmentation replayed, never re-run; `segments_identical_to_source` must be true;
-   the package's own `05_semantics`: same prompt, request rendering, earlier-context selection, referenced-setup
-   context, COMMIT and answer-section rules, validation, retries and receipts), `anatomy export-annotations`, and the
-   mapping onto the website's segments. A website segment takes the label of the package segment(s) inside it;
-   COMMIT (the final answer), unlabeled and excluded segments are not compared.
-
-Inputs and outputs are on Drive (`Reasoning Behavior/TaskB/`): `platform/traces.js`, `judge_study/source_exports/`,
-`judge_study/labels/<judge>/<MODEL>/` (package runs), `judge_study/costs.csv`, `judges/<judge>.json`.
+Section 3 moves the earlier results on the Gemini 3.8 Flash segments (judge files, runs, exports, `costs.csv`,
+`excluded.json`, the review PDF and the old `platform/traces.js`) to `TaskB/archive/gemini38_segments/` and copies the
+current (gold) `traces.js` from the site. Runs are checkpointed to Drive every 3 minutes and resume after a disconnect.
+Outputs: `judge_study/gold_segments/`, `judge_study/labels/<judge>/<MODEL>/` (`export.json`, `run.tar.gz`,
+`imported_check.json`), `judge_study/costs.csv`, `judges/<judge>.json` (format `trace-task-b-judge/v3`).
 
 ## Judge review PDF (researcher only)
 
