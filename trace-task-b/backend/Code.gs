@@ -63,7 +63,7 @@ function rows_(k) {
   return v.map(function (r, i) { const o = { _row: i + 2 }; head.forEach(function (h, j) { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; }); return o; });
 }
 
-function doGet() { return out_({ ok: true, service: 'trace-task-b', version: 4 }); }
+function doGet() { return out_({ ok: true, service: 'trace-task-b', version: 5 }); }
 
 function doPost(e) {
   let body;
@@ -76,8 +76,8 @@ function doPost(e) {
     if (a && a.indexOf('admin_') === 0) return out_(admin_(body));
     const who = auth_(body.annotator_id);
     if (!who || who.error) return out_({ ok: false, error: who ? who.error : 'auth' });
-    if (a === 'login') return out_({ ok: true, service: 'trace-task-b', name: who.name, progress: progress_(who.annotator_id), practiced: practiced_(who.annotator_id) });
-    if (a === 'load') return out_(load_(who.annotator_id, body.trace_id));
+    if (a === 'login') return out_({ ok: true, service: 'trace-task-b', version: 5, name: who.name, progress: progress_(who.annotator_id, body.segs), practiced: practiced_(who.annotator_id) });
+    if (a === 'load') return out_(load_(who.annotator_id, body.trace_id, body.seg_sha256));
     if (a === 'save') return out_(save_(who.annotator_id, body, false));
     if (a === 'submit') return out_(save_(who.annotator_id, body, true));
     if (a === 'practice') { log_(who.annotator_id, 'practice', 'practice', 'done', body.hit || 0, 0, body); return out_({ ok: true }); }
@@ -119,14 +119,19 @@ function auth_(id) {
   return { annotator_id: id, name: r ? r.name : '' };
 }
 
-function find_(id, traceId) {
-  return rows_('annotations').filter(function (x) { return x.annotator_id === id && x.trace_id === traceId; })[0];
+// A row belongs to one annotator, one window and one segmentation of it (seg_sha256). When the segments of a window
+// change (e.g. Gemini 3.8 Flash -> adjudicated human gold), work on the earlier segments stays in its own rows,
+// untouched, and is never loaded into, mixed with or locking the new segments.
+function find_(id, traceId, seg) {
+  seg = String(seg || '');
+  return rows_('annotations').filter(function (x) { return x.annotator_id === id && x.trace_id === traceId && String(x.seg_sha256 || '') === seg; })[0];
 }
 
-function progress_(id) {
+function progress_(id, segs) {
+  // segs: {trace_id: seg_sha256} of the windows the site shows now; rows on other segmentations are left out
   const p = {};
   rows_('annotations').forEach(function (x) {
-    if (x.annotator_id === id) p[x.trace_id] = { status: x.status, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, server_updated: x.server_updated, version: x.version };
+    if (x.annotator_id === id && segs && segs[x.trace_id] === String(x.seg_sha256 || '')) p[x.trace_id] = { status: x.status, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, server_updated: x.server_updated, version: x.version };
   });
   return p;
 }
@@ -135,8 +140,8 @@ function practiced_(id) {
   return rows_('log').some(function (x) { return x.annotator_id === id && x.action === 'practice'; });
 }
 
-function load_(id, traceId) {
-  const r = find_(id, traceId);
+function load_(id, traceId, seg) {
+  const r = find_(id, traceId, seg);
   if (!r) return { ok: true, found: false };
   return { ok: true, found: true, status: r.status, labels: parse_(r.labels_json, []), flags: parse_(r.flags_json, []), dwell_ms: parse_(r.dwell_json, []),
     active_ms: Number(r.active_ms) || 0, client_updated: r.client_updated, version: Number(r.version) || 0 };
@@ -163,10 +168,11 @@ function fit_(obj) { const s = JSON.stringify(obj); return s.length <= CELL_MAX 
 function save_(id, body, submit) {
   const traceId = String(body.trace_id || '');
   if (!traceId) return { ok: false, error: 'no_trace' };
+  if (!body.seg_sha256) return { ok: false, error: 'no_segmentation' };
   const c = clean_(body);
   if (submit && (c.unresolved > 0 || c.n === 0)) return { ok: false, error: 'incomplete', n_unresolved: c.unresolved };
   const sh = sheet_('annotations');
-  const r = find_(id, traceId);
+  const r = find_(id, traceId, body.seg_sha256);
   if (r && r.status === 'submitted') return { ok: false, error: 'locked', status: 'submitted' };
   const version = (r ? Number(r.version) || 0 : 0) + 1;
   const status = submit ? 'submitted' : (r && r.status === 'reopened' ? 'reopened' : 'draft');
@@ -197,9 +203,9 @@ function admin_(body) {
   const a = body.action;
   if (a === 'admin_overview') {
     return {
-      ok: true, allowed: allowed_(),
+      ok: true, version: 5, allowed: allowed_(),
       annotators: rows_('annotators').map(function (x) { return { annotator_id: normEmail_(x.annotator_id), name: x.name, active: isActive_(x), created_at: x.created_at, source: String(x.source || ''), slot: String(x.slot || '') }; }),
-      annotations: rows_('annotations').map(function (x) { return { annotator_id: x.annotator_id, trace_id: x.trace_id, status: x.status, n_segments: x.n_segments, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, active_ms: x.active_ms, server_updated: x.server_updated, submitted_at: x.submitted_at, version: x.version }; })
+      annotations: rows_('annotations').map(function (x) { return { annotator_id: x.annotator_id, trace_id: x.trace_id, status: x.status, n_segments: x.n_segments, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, active_ms: x.active_ms, server_updated: x.server_updated, submitted_at: x.submitted_at, version: x.version, seg_sha256: String(x.seg_sha256 || '') }; })
     };
   }
   if (a === 'admin_set_active') {
@@ -212,7 +218,7 @@ function admin_(body) {
     return { ok: true };
   }
   if (a === 'admin_reopen') {
-    const r = find_(normEmail_(body.annotator_id), String(body.trace_id));
+    const r = find_(normEmail_(body.annotator_id), String(body.trace_id), body.seg_sha256);
     if (!r) return { ok: false, error: 'not_found' };
     sheet_('annotations').getRange(r._row, 3).setValue('reopened');
     log_(r.annotator_id, r.trace_id, 'reopen', 'reopened', r.n_labeled, r.n_flags, null);

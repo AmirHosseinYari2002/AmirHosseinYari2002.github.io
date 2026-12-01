@@ -1,41 +1,65 @@
-# TRACE · Task B: action labels on Gemini 3.8 Flash segments
+# TRACE · Task B: action labels on the adjudicated human (gold) segments
 
-Annotators label the segments of the **36 Task A study windows** as segmented by **Gemini 3.8 Flash**, the judge
-closest to the human segmentation in Task A (validation report 2026-11-22: κ_B 0.765 vs human–human 0.781,
-non-inferior). Every segment gets exactly one action: CONSTRUCT, INSPECT, REVISE, REDIRECT or NONACTION.
-947 segments in total (3–63 per window). Hosted at `https://<your-site>/trace-task-b/`.
+Annotators label the segments of the **36 Task A study windows** as segmented by the **adjudicated human gold
+segmentation** of Task A (`TaskA/gold/`: two annotators' independent segmentations, agreed corrections, and a blind
+adjudication of the 254 disputed positions; 1,030 CUTs). Every segment gets exactly one action: CONSTRUCT, INSPECT,
+REVISE, REDIRECT or NONACTION. **1,066 segments** in total. Hosted at `https://<your-site>/trace-task-b/`.
+
+Until 2026-12-01 the segments were Gemini 3.8 Flash's (947 segments). Labels do not transfer between segmentations;
+see *Changing the segmentation* below.
 
 | File | Purpose |
 |---|---|
 | `index.html`, `app.js`, `styles.css` | Annotator site: email sign-in → handbook → practice → 36 windows, one at a time |
 | `admin.html` | Researcher page: progress of every annotator (with cost so far / remaining), access to Task B, workload & cost estimate, reopen a window, export |
-| `traces.js` | The windows and their Gemini 3.8 Flash segment boundaries (generated; no model, outcome or labels) |
+| `traces.js` | The windows and their human gold segment boundaries (generated; no model, outcome or labels) |
 | `config.js` | Backend URL and contact email |
-| `backend/Code.gs` | Google Apps Script backend (Google Sheet: Annotators, Annotations, Log) |
+| `backend/Code.gs` | Google Apps Script backend (Google Sheet: Annotators, Annotations, Log), version 5 |
 | `tools/build_segments.py` | Regenerates `traces.js` |
 | `metrics.js` | Agreement statistics for the researcher page (α, κ, π, AC1, per-label agreement, window bootstrap, claims H / J1 / J2, alt-test, strata); runs in the browser and in Node |
-| `notebooks/taskB_judge_study.ipynb` | Colab notebook: label the same segments with candidate judges through the package itself (`anatomy relabel`), record the cost, write `TaskB/judges/<judge>.json` |
+| `notebooks/taskB_judge_study.ipynb` | Colab notebook: the judge study on the earlier Gemini 3.8 Flash segments (see the note below) |
 | `analysis/task_b_agreement.py` | Offline agreement report (human–human, optionally one judge) |
 
 ## The data
 
 `traces.js` is built from three files:
 
-* `trace-task-a/data/items.json` (= `TaskA/platform/items.json`): the problem, the grey context before the window
-  and the window text, for every window;
-* `judge_units.json` from `TaskA/reports/taskA_judge_agreement_v3.zip`: each judge's CUTs per window as unit
-  indices, i.e. already in window coordinates (`judges/g3.8-flash.jsonl` holds full-trace offsets and a `code`
-  that reveals the model and outcome, so it is not used);
+* `trace-task-a/data/items.json` (= `TaskA/platform/items.json`, frozen): the problem, the grey context before the
+  window and the window text, for every window;
+* `TaskA/gold/gold_units.json`: the gold CUTs per window as unit indices (`{"human_gold": {item_id: [...]}}`);
 * `trace-task-a/data/assignments.json`: the shared window order (slot `A1`), as in Task A. Practice items are skipped.
 
-A segment runs from one Gemini CUT to the next. The first segment starts at the window start, so it can continue an
+A segment runs from one gold CUT to the next. The first segment starts at the window start, so it can continue an
 operation that began in the grey context; the handbook tells annotators to label what that segment itself does.
 
 ```bash
 python3 trace-task-b/tools/build_segments.py \
-    trace-task-a/data/items.json judge_agreement_v3/judge_units.json trace-task-a/data/assignments.json \
-    trace-task-b/traces.js --judge g3.8-flash
+    trace-task-a/data/items.json gold/gold_units.json trace-task-a/data/assignments.json \
+    trace-task-b/traces.js --judge human_gold
 ```
+
+The built file was checked against all three gold files: every window's CUTs equal `gold.json`, every segment's span
+and text equal `gold_segments.json`, and every window hash matches; window texts, context, problems and order are
+unchanged.
+
+## Changing the segmentation
+
+Each saved row belongs to one annotator, one window **and one segmentation of it** (`seg_sha256`). Backend version 5
+loads, saves, locks, reopens and reports progress per segmentation, and the browser keeps drafts per segmentation, so
+after the segments change:
+
+* work on the earlier segments stays in its own rows, untouched, and is never loaded into, mixed with or locking the
+  new segments; every window starts fresh;
+* the researcher page counts, shows and exports only rows on the current segments and says how many earlier rows are
+  kept aside;
+* judge files made on other segments are refused by the researcher page (a judge must label the same segments).
+
+The site refuses to start (“Task B is being updated”) until the backend reports version 5, so the two can never be
+mixed. **After changing `backend/Code.gs`, deploy a new version** (see *Backend*).
+
+**Judges.** The judge study (`notebooks/`, `TaskB/judges/`) labelled the Gemini 3.8 Flash segments through
+`anatomy relabel`, which can only label a run's own segmentation. Comparing judges with annotators on the gold segments
+needs every judge to label the gold segments, through the package, with the same prompt and context rules.
 
 ## How annotators work
 
@@ -81,7 +105,7 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
   words of window text ÷ reading speed + segments × seconds per label + problem and grey-context words ÷ context
   reading speed + overhead. Plus onboarding (handbook + practice) and a buffer, times the hourly rate and the number
   of annotators. Defaults: 150 words/min, 6 s per label, 250 words/min context, 1 min overhead, 30 min onboarding,
-  10 % buffer, 10 USD/h, 2 annotators → about 5 h 27 min and 54.50 USD per annotator, 109 USD for two. Every
+  10 % buffer, 10 USD/h, 2 annotators → about 5 h 40 min and 56.68 USD per annotator, 113 USD for two. Every
   assumption is editable and remembered in the browser; a per-window table shows time and cost per window.
   Once windows are submitted, the observed pace appears and can replace the time per label.
 * **Download all labels (JSON):** format `trace-task-b/v2`, current windows only (rows from the earlier full-trace
