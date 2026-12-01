@@ -58,7 +58,7 @@ The site refuses to start (“Task B is being updated”) until the backend repo
 mixed. **After changing `backend/Code.gs`, deploy a new version** (see *Backend*).
 
 **Judges.** The earlier judge study labelled the Gemini 3.8 Flash segments; those results are archived (see the judge
-notebook) and the judges label the gold segments through `anatomy relabel --segments` (v1.8.13).
+notebook) and the judges label the gold segments through `anatomy relabel --segments` (v1.8.14).
 
 ## How annotators work
 
@@ -143,7 +143,7 @@ macro-F1) to floating-point precision.
 ## The judge notebook (labels the gold segments exactly as the package)
 
 `notebooks/taskB_judge_study.ipynb` (Colab; a copy is in `TaskB/notebooks/` on Drive) never segments or prompts a
-model itself; it only runs **reasoning-anatomy v1.8.13** (`Reasoning Behavior/reasoning-anatomy-v1.8.13.zip`).
+model itself; it only runs **reasoning-anatomy v1.8.14** (`Reasoning Behavior/reasoning-anatomy-v1.8.14.zip`).
 
 For each judge and creator model it runs `anatomy relabel --source-run TaskA/judge_study/g3.8-flash/<MODEL>
 --segments gold_segments/<MODEL>.json --label-only-segments` (plus `--allow-unresolved-segments` when the run has
