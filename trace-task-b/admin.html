@@ -116,6 +116,8 @@
   const TRACES = window.TRACES || [];
   const SRC = window.TASKB_SOURCE || {};
   const TBY = {}; TRACES.forEach(t => { TBY[t.id] = t; });
+  // a backend row counts only if it was labelled on the segments this page shows
+  const cur = w => !!TBY[w.trace_id] && w.seg_sha256 === TBY[w.trace_id].seg_sha256;
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const median = a => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -151,7 +153,7 @@
 
   function observed() { // submitted windows with recorded active time, all annotators
     if (!last) return null;
-    const ws = last.annotations.filter(w => w.status === 'submitted' && w.active_ms > 0 && TBY[w.trace_id]);
+    const ws = last.annotations.filter(w => w.status === 'submitted' && w.active_ms > 0 && cur(w));
     if (!ws.length) return null;
     const act = sum(ws, w => w.active_ms / 60000), pred = sum(ws, w => estMin(TBY[w.trace_id]));
     const rest = sum(ws, w => readMin(TBY[w.trace_id])), segs = sum(ws, w => TBY[w.trace_id].segs.length);
@@ -200,10 +202,13 @@
   const ago = iso => { if (!iso) return '—'; const m = (Date.now() - new Date(iso).getTime()) / 60000; if (!(m >= 0)) return '—'; return m < 2 ? 'just now' : m < 90 ? Math.round(m) + ' min ago' : m < 2880 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
   function renderProgress(r) {
     const by = {};
-    r.annotations.filter(w => TBY[w.trace_id]).forEach(w => { (by[String(w.annotator_id).toLowerCase()] = by[String(w.annotator_id).toLowerCase()] || []).push(w); });
-    const other = r.annotations.filter(w => !TBY[w.trace_id]).length;
-    $('otherNote').hidden = !other;
-    if (other) $('otherNote').innerHTML = 'The backend also holds <b>' + other + '</b> row(s) for traces that are not in the current <code>traces.js</code> (the earlier full-trace version of Task B). They are kept in the sheet but not shown, counted or exported here.';
+    r.annotations.filter(cur).forEach(w => { (by[String(w.annotator_id).toLowerCase()] = by[String(w.annotator_id).toLowerCase()] || []).push(w); });
+    const other = r.annotations.filter(w => !TBY[w.trace_id]).length, earlier = r.annotations.filter(w => TBY[w.trace_id] && !cur(w)).length;
+    $('otherNote').hidden = !(other || earlier);
+    if (other || earlier) $('otherNote').innerHTML = 'The backend also holds ' +
+      (earlier ? '<b>' + earlier + '</b> row(s) labelled on an earlier segmentation of these windows (before the segments became the adjudicated human gold)' : '') +
+      (earlier && other ? ' and ' : '') + (other ? '<b>' + other + '</b> row(s) for traces that are not in the current <code>traces.js</code> (the earlier full-trace version of Task B)' : '') +
+      '. They are kept in the sheet, untouched, but not shown, counted or exported here: labels on other segments do not transfer.';
     const R = roster(r), people = R.filter(x => x.can);
     let totSub = 0, totAct = 0, totRemain = 0;
     let h = '<thead><tr><th>Annotator</th><th>Progress</th><th>Windows</th><th>Labels</th><th>Flags</th><th>Active time</th><th>Median / window</th><th>Last activity</th><th>Est. remaining</th><th>Cost so far</th><th>Est. cost remaining</th></tr></thead><tbody>';
@@ -264,6 +269,8 @@
       $('loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
       renderProgress(r); renderAnnotators(r); renderEstimate();
       runAgreement();
+      if ((r.version || 0) < 5) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
+        + 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.');
     } catch (err) {
       const t = err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message);
       msg('err', t); $('progEmpty').hidden = false; $('progEmpty').className = 'note err'; $('progEmpty').innerHTML = t + ' Progress cannot be shown until the admin key is accepted.';
@@ -276,7 +283,7 @@
     if (ro) {
       const [id, tid] = ro.dataset.reopen.split('|');
       if (!confirm('Reopen ' + (TBY[tid] ? TBY[tid].label + ' (' + tid + ')' : tid) + ' for ' + id + '? They will be able to edit it and must submit it again.')) return;
-      try { await api('admin_reopen', { annotator_id: id, trace_id: tid }); load(); } catch (err) { msg('err', esc(err.message)); }
+      try { await api('admin_reopen', { annotator_id: id, trace_id: tid, seg_sha256: TBY[tid].seg_sha256 }); load(); } catch (err) { msg('err', esc(err.message)); }
     }
     const ac = e.target.closest('[data-active]');
     if (ac) {
@@ -289,7 +296,7 @@
       const r = await api('admin_export');
       const out = { format: 'trace-task-b/v2', exported_at: r.exported_at, source: 'server', segmentation: SRC,
         windows: TRACES.map(t => ({ id: t.id, label: t.label, sha256: t.sha256, seg_sha256: t.seg_sha256, n_segments: t.segs.length })),
-        annotations: r.annotations.filter(a => TBY[a.trace_id]) };
+        annotations: r.annotations.filter(cur) };
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
       a.download = 'task-b_labels_' + r.exported_at.slice(0, 10) + '.json';
@@ -298,7 +305,7 @@
   });
   // ================================================================ agreement (live)
   const MX = window.TaskBMetrics, LABS = MX.LABELS;
-  const REF_KEY = 'ttb:refs:v2';
+  const REF_KEY = ('ttb:refs:v3:' + ((window.TASKB_SOURCE || {}).judge || ''));
   let REF = null, AGR = null, agrBusy = false, agrAgain = false, lastSig = '';
   const SHA1 = {};
   (async function () {
@@ -358,7 +365,7 @@
         if (lab[id].length !== t.segs.length || (d.seg_sha256 && d.seg_sha256[id] && d.seg_sha256[id] !== t.seg_sha256)) { bad++; return; }
         out[id] = lab[id].map(x => (LABS.indexOf(x) >= 0 ? x : null));
       });
-      if (!Object.keys(out).length) { problems.push(f.name + ': no window of traces.js with matching segments'); return; }
+      if (!Object.keys(out).length) { problems.push(f.name + ': its labels are for other segments than traces.js (' + ((window.TASKB_SOURCE || {}).judge || '') + '); a judge must label these same segments to be compared'); return; }
       if (bad) notes.push(name + ': ' + bad + ' window(s) skipped (segment count or segmentation hash differs from traces.js)');
       next.judges[name] = { labels: out, info: { model: d.model || '', prompt_version: d.prompt_version || '', protocol: d.protocol || '', cost_usd: d.cost_usd, created: d.created || '' } };
     });

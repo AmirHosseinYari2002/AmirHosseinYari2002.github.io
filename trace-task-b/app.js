@@ -51,6 +51,10 @@
   // ---------------- session + API ----------------
   let S = jget(P + 'session', null); // {id (email), name}
   const key = (...p) => P + S.id + ':' + p.join(':');
+  // A window's draft belongs to its current segmentation: work on earlier segments of the same window is never reused.
+  const dkey = tid => key('draft', tid, ((TBY[tid] || {}).seg_sha256 || '').slice(0, 16));
+  const SERVER_MIN = 5; // backend that keeps each segmentation's work apart (Code.gs version 5)
+  const SEGS = {}; TRACES.forEach(t => { SEGS[t.id] = t.seg_sha256; });
   let serverProgress = {}, serverPracticed = false;
 
   async function api(action, payload) {
@@ -105,13 +109,15 @@
     $('signinBtn').disabled = true;
     try {
       S = { id: id };
-      const r = await api('login');
+      const r = await api('login', { segs: SEGS });
+      if ((r.version || 0) < SERVER_MIN) throw Object.assign(new Error('server'), { code: 'server_old' });
       S.name = r.name || ''; serverProgress = r.progress || {}; serverPracticed = !!r.practiced;
       jset(P + 'session', S); go('');
     } catch (err) {
       S = null;
       note(n, 'err', err.code === 'auth' ? 'This email is not registered for Task B. Use the email address the researcher gave you, or contact them.'
         : err.code === 'auth_unavailable' ? 'Your registration could not be checked just now. Please try again in a minute.'
+        : err.code === 'server_old' ? 'Task B is being updated. Please try again later, or contact the researcher.'
         : 'Could not reach the server. Check your connection and try again.');
     } finally { $('signinBtn').disabled = false; }
   });
@@ -122,7 +128,10 @@
 
   async function refreshProgress() {
     if (LOCAL_ONLY || !S) return;
-    try { const r = await api('login'); serverProgress = r.progress || {}; serverPracticed = !!r.practiced; if (r.name) S.name = r.name; $('syncNote').hidden = true; }
+    try {
+      const r = await api('login', { segs: SEGS });
+      if ((r.version || 0) < SERVER_MIN) { lsDel(P + 'session'); S = null; location.hash = ''; show('signin'); note($('signinNote'), 'warn', 'Task B is being updated. Please try again later, or contact the researcher.'); throw Object.assign(new Error('server'), { code: 'server_old' }); }
+      serverProgress = r.progress || {}; serverPracticed = !!r.practiced; if (r.name) S.name = r.name; $('syncNote').hidden = true; }
     catch (err) {
       if (err.code === 'auth') { lsDel(P + 'session'); S = null; location.hash = ''; show('signin'); note($('signinNote'), 'warn', 'Please sign in again.'); throw err; }
       note($('syncNote'), 'warn', 'Offline — showing the progress saved on this device. Your work will sync when the connection returns.');
@@ -231,7 +240,7 @@
   $('practiceDone').addEventListener('click', () => { jset(key('practice'), true); go('traces'); });
 
   // ---------------- trace list ----------------
-  function localDraft(tid) { return jget(key('draft', tid), null); }
+  function localDraft(tid) { return jget(dkey(tid), null); }
   function nLabeled(d) { return d && d.labels ? d.labels.filter(Boolean).length : 0; }
   function statusOf(tid) {
     const l = localDraft(tid), s = serverProgress[tid];
@@ -445,7 +454,7 @@
   }
   // Nothing is saved until the trace has finished loading (W.ready), so a click, key press or page exit
   // during loading can never overwrite saved work with an empty state.
-  function saveLocal() { if (!W.ready) return; W.clientUpdated = nowIso(); jset(key('draft', W.trace.id), draftObj()); }
+  function saveLocal() { if (!W.ready) return; W.clientUpdated = nowIso(); jset(dkey(W.trace.id), draftObj()); }
   function payload() {
     const d = draftObj();
     return { trace_id: W.trace.id, labels: d.labels, flags: d.flags, dwell_ms: d.dwell, active_ms: d.active_ms, n_segments: W.trace.segs.length,
@@ -458,11 +467,11 @@
     try {
       const r = await api('save', payload());
       W.version = r.version; if (r.status) W.status = r.status;
-      jset(key('draft', W.trace.id), draftObj());
+      jset(dkey(W.trace.id), draftObj());
       setSave('Saved · ' + fmtTime(r.server_updated));
     } catch (err) {
       W.dirty = true;
-      if (err.code === 'locked') { const id = W.trace.id; lsDel(key('draft', id)); W.trace = null; openWork(id); toast('This window was submitted from another device.'); }
+      if (err.code === 'locked') { const id = W.trace.id; lsDel(dkey(id)); W.trace = null; openWork(id); toast('This window was submitted from another device.'); }
       else setSave('Saved on this device · will sync', true);
     } finally { W.saving = false; }
   }
@@ -511,7 +520,7 @@
     if (!LOCAL_ONLY) {
       setSave('Loading…');
       try {
-        const r = await api('load', { trace_id: tid });
+        const r = await api('load', { trace_id: tid, seg_sha256: t.seg_sha256 });
         if (W.trace !== t) return;
         if (r.found && (!d || r.status === 'submitted' || r.status === 'reopened' && d.status === 'submitted' || String(r.client_updated || '') >= String(d.client_updated || ''))) {
           d = { labels: r.labels, flags: r.flags, dwell: r.dwell_ms, active_ms: r.active_ms, status: r.status, client_updated: r.client_updated, version: r.version, changes: (d && d.changes) || 0 };
@@ -546,7 +555,7 @@
       if (!W.trace) return;
       if (document.visibilityState === 'visible' && Date.now() - W.lastAct < 60000 && !locked() && !document.querySelector('#guideDlg[open]')) {
         W.activeMs += 1000; W.dwell[W.active] += 1000;
-        if (++since >= 30) { since = 0; jset(key('draft', W.trace.id), draftObj()); }
+        if (++since >= 30) { since = 0; jset(dkey(W.trace.id), draftObj()); }
       }
       if (Date.now() % SYNC_MS < 1000) syncNow();
     }, 1000);
@@ -627,7 +636,7 @@
     try {
       W.status = 'submitted'; saveLocal();
       const r = await api('submit', payload());
-      W.version = r.version; W.status = 'submitted'; jset(key('draft', W.trace.id), draftObj());
+      W.version = r.version; W.status = 'submitted'; jset(dkey(W.trace.id), draftObj());
       serverProgress[W.trace.id] = { status: 'submitted' };
       applyLock(); setSave('Submitted · ' + fmtTime(r.server_updated)); toast('Window submitted. Thank you!');
       afterSubmit();

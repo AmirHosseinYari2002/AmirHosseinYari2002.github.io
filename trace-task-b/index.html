@@ -76,7 +76,7 @@ window.MathJax = {
 
   <section class="hb-sec">
     <h2><span class="hb-n">01</span>The annotation unit</h2>
-    <p class="hb-p"><b>One segment is one explicitly expressed local reasoning operation.</b> Keep its lead-in, operands, and stated result together when interpreting it. For this task, the LLM-judge segmentation is already supplied and boundaries are fixed. Do not rewrite the trace or change its segmentation. Flag a segment if its boundary makes one label inappropriate.</p>
+    <p class="hb-p"><b>One segment is one explicitly expressed local reasoning operation.</b> Keep its lead-in, operands, and stated result together when interpreting it. For this task, the segmentation is already supplied (the adjudicated human segmentation from Task A) and boundaries are fixed. Do not rewrite the trace or change its segmentation. Flag a segment if its boundary makes one label inappropriate.</p>
     <p class="hb-p"><b>Each window is an excerpt.</b> The grey text above a window is the reasoning that came just before it: read it for context, but it is not labeled. The first segment of a window may continue an operation that began in the grey text; label what that segment itself does.</p>
   </section>
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build trace-task-b/traces.js: the Task A study windows, segmented by the chosen judge (Gemini 3.8 Flash).
+"""Build trace-task-b/traces.js: the Task A study windows, segmented by the chosen source (`--judge human_gold` for TaskA/gold/gold_units.json, or a judge key of judge_units.json).
 
 Usage:
   python3 build_segments.py ITEMS_JSON JUDGE_UNITS_JSON ASSIGNMENTS_JSON OUT_JS [--judge g3.8-flash] [--slot A1]
