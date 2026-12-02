@@ -7,6 +7,7 @@ authors: "Saeed Almheiri, Bilal Elbouardi, Salsabila Zahirah Pranida, Irina Niki
 venue: "ACL 2026"
 venue_id: "acl"
 location: "San Diego, CA, USA"
+award: "Best Paper Award Nominee"
 paper_url: "https://aclanthology.org/2026.acl-long.564/"
 dataset_url: "https://huggingface.co/datasets/Almheiri/MultIdiom"
 abstract: "Idiomatic expressions pose a major challenge for multilingual NLP because their meanings shift between figurative and literal usage, often requiring context for accurate interpretation. Prior work has focused on high-resource languages typically evaluates isolated idiom-meaning questions, overlooking realistic discourse. We introduce <strong><code>MIDI</code></strong>, a multilingual idiom dataset spanning 3 high-, 3 medium-, and 12 low-resource languages, curated by native speakers. Unlike previous datasets, <strong><code>MIDI</code></strong> provides idioms embedded in both sentence-level and conversational contexts, capturing both literal and figurative readings. Benchmarking state-of-the-art models shows that idiom comprehension degrades in low-resource languages and that, in all resource tiers, literal interpretations are substantially harder than figurative ones. Conversational context improves performance but does not eliminate these disparities. Through controlled tests and interventions on hidden representations, we further separate memorization from reasoning, exposing core limitations of current models."

@@ -68,6 +68,7 @@ redirect_from:
     <section class="neural-intro" id="about" aria-labelledby="hero-title">
       <div class="neural-intro__copy" data-reveal>
         <h1 id="hero-title">Amir Hossein Yari</h1>
+        <p class="neural-intro__role">NLP Researcher</p>
         <div class="neural-intro__text">
           <p>I am a Natural Language Processing researcher interested in building intelligent systems that can understand language, reason over complex information, and generate meaningful responses across diverse contexts. My work focuses on multilingual NLP and learning methods that improve reasoning, reliability, and alignment with human intent.</p>
           <p>I am especially interested in the intersection of principled machine learning and practical AI systems: developing methods that are theoretically grounded, empirically rigorous, and useful beyond standard benchmarks. More broadly, I aim to contribute to AI systems that are not only capable, but also robust, interpretable, and beneficial in real-world settings.</p>

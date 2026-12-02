@@ -34,7 +34,7 @@
 <article class="pub-card" aria-labelledby="title-{{ paper_id }}" data-publication-card>
   <span class="pub-card__accent" aria-hidden="true"></span>
 
-  {% if paper.venue or paper.location %}
+  {% if paper.venue or paper.location or paper.award %}
     <div class="pub-meta">
       {% if paper.venue %}
         <span class="pub-badge pub-badge--venue" aria-label="{{ venue_label | escape }}">
@@ -53,6 +53,15 @@
             <path d="M12 21s6-5.4 6-11a6 6 0 1 0-12 0c0 5.6 6 11 6 11Z"/><circle cx="12" cy="10" r="2"/>
           </svg>
           <span>{{ paper.location }}</span>
+        </span>
+      {% endif %}
+
+      {% if paper.award %}
+        <span class="pub-badge pub-badge--award">
+          <svg class="pub-badge__award" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9.5 17h5"/>
+          </svg>
+          <span>{{ paper.award }}</span>
         </span>
       {% endif %}
     </div>
