@@ -194,6 +194,23 @@ body:has([data-publications-page])::before {
   background: rgba(16, 12, 36, 0.88);
 }
 
+.pub-badge--award {
+  border-color: rgba(255, 196, 77, 0.6);
+  color: #ffe2a3;
+  background: rgba(38, 26, 6, 0.88);
+}
+
+.pub-badge__award {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: #ffc44d;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .pub-badge__logo-wrap {
   display: inline-flex;
   width: 1.5rem;

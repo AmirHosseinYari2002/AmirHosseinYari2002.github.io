@@ -407,6 +407,16 @@ a {
   text-shadow: 0 12px 42px rgba(0, 0, 0, 0.24);
 }
 
+.neural-intro__role {
+  margin: -0.65rem 0 1.5rem;
+  color: #37e3ff;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: clamp(1.1rem, 1.6vw, 1.4rem);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
 .neural-intro__text {
   max-width: 47rem;
 }
