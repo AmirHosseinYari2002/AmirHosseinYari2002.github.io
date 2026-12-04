@@ -110,13 +110,25 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
 * **Download all labels (JSON):** format `trace-task-b/v2`, current windows only (rows from the earlier full-trace
   version of Task B stay in the sheet but are not exported). Per annotator × window: `labels` (one per segment, in
   order; `null` = unlabeled), `flags` (`seg`, `reason`, `alts`, `note`), `dwell_ms` per segment, `active_ms`, status,
-  and the text and segmentation hashes.
+  and the text and segmentation hashes. Also includes `corrections` (the full correction history).
+* **Review & correct labels:** both annotators' submitted labels per segment, side by side in the shared order, with
+  their flags and notes, the previous segment, and the problem and grey context. Filter to disagreements, a type of
+  disagreement (e.g. `CONSTRUCT ↔ INSPECT`, with counts) or corrected segments, for one window or all windows.
+  **Correct** stores a researcher correction of one label as a new row in the append-only `Corrections` sheet (with the
+  original label, the submission version it refers to, a note and who made it); **Revert** adds a row restoring the
+  original. The annotator's submission, the Log and their own view never change. A correction made before the window
+  was reopened and submitted again is shown as out of date and not applied. The judges' labels are not shown here.
+  **Download corrected labels (JSON)** (`trace-task-b/v2+corrections`): `labels` with corrections applied,
+  `original_labels`, `corrected_segments`; keep it apart from the original export.
+  The **Agreement** section has a *Data* switch: original submissions (default; report this as inter-annotator
+  reliability) or with your corrections.
 
 ## Backend
 
 After changing `backend/Code.gs`: open the Task B Google Sheet → Extensions → Apps Script, replace all the code, save,
 then Deploy → Manage deployments → Edit (pencil) → Version: **New version** → Deploy. The URL stays the same, so
-`config.js` does not change. Existing data is kept; the Annotators sheet gets two extra columns on the next request.
+`config.js` does not change. Existing data is kept; the Annotators sheet gets two extra columns on the next request. The `Corrections` sheet
+(backend version 6) is created automatically the first time the researcher page loads; no new `setup` run is needed.
 
 ## Agreement on the researcher page (live)
 

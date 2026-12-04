@@ -16,6 +16,10 @@
  *   Annotators  — email, active (false = blocked), created_at (first sign-in); one row per annotator who signed in
  *   Annotations — latest state per (annotator, trace): labels, flags, status
  *   Log         — append-only history (every submit stores the full payload)
+ *   Corrections — append-only researcher corrections of single labels in SUBMITTED windows (researcher page,
+ *                 "Review & correct labels"). Every save or revert adds one row; the annotator's row in Annotations,
+ *                 the Log and the annotator's own view are never changed. A correction refers to the submission
+ *                 version it was made on (original_version); if the annotator re-submits, it no longer applies.
  */
 
 const LABELS = ['CONSTRUCT', 'INSPECT', 'REVISE', 'REDIRECT', 'NONACTION'];
@@ -24,8 +28,11 @@ const SHEETS = {
   annotators: ['annotator_id', 'access_code', 'name', 'active', 'created_at'],
   annotations: ['annotator_id', 'trace_id', 'status', 'labels_json', 'flags_json', 'n_segments', 'n_labeled', 'n_flags', 'n_unresolved',
     'active_ms', 'dwell_json', 'text_sha256', 'seg_sha256', 'client_updated', 'server_updated', 'submitted_at', 'version', 'meta_json'],
-  log: ['server_ts', 'annotator_id', 'trace_id', 'action', 'status', 'n_labeled', 'n_flags', 'payload_json']
+  log: ['server_ts', 'annotator_id', 'trace_id', 'action', 'status', 'n_labeled', 'n_flags', 'payload_json'],
+  corrections: ['server_ts', 'annotator_id', 'trace_id', 'seg_sha256', 'seg', 'revision', 'action', 'label', 'original_label',
+    'original_version', 'original_submitted_at', 'note', 'corrected_by']
 };
+const VERSION = 6;
 const CELL_MAX = 49000; // Google Sheets limit is 50,000 characters per cell
 // The only annotators who can sign in to Task B.
 const ANNOTATORS = [
@@ -55,15 +62,22 @@ function out_(obj) { return ContentService.createTextOutput(JSON.stringify(obj))
 function now_() { return new Date().toISOString(); }
 function parse_(s, d) { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }
 
+// Creates a sheet that an older deployment did not have (e.g. Corrections), so no new `setup` run is needed.
+function ensureSheet_(k) {
+  let sh = sheet_(k);
+  if (!sh) { sh = SpreadsheetApp.getActiveSpreadsheet().insertSheet(cap_(k)); sh.appendRow(SHEETS[k]); sh.setFrozenRows(1); }
+  return sh;
+}
+
 function rows_(k) {
-  const sh = sheet_(k);
+  const sh = k === 'corrections' ? ensureSheet_(k) : sheet_(k);
   const v = sh.getDataRange().getValues();
   const head = v.shift();
   // Sheets may turn ISO timestamps into Date objects; read them back as ISO text.
   return v.map(function (r, i) { const o = { _row: i + 2 }; head.forEach(function (h, j) { o[h] = r[j] instanceof Date ? r[j].toISOString() : r[j]; }); return o; });
 }
 
-function doGet() { return out_({ ok: true, service: 'trace-task-b', version: 5 }); }
+function doGet() { return out_({ ok: true, service: 'trace-task-b', version: VERSION }); }
 
 function doPost(e) {
   let body;
@@ -76,7 +90,7 @@ function doPost(e) {
     if (a && a.indexOf('admin_') === 0) return out_(admin_(body));
     const who = auth_(body.annotator_id);
     if (!who || who.error) return out_({ ok: false, error: who ? who.error : 'auth' });
-    if (a === 'login') return out_({ ok: true, service: 'trace-task-b', version: 5, name: who.name, progress: progress_(who.annotator_id, body.segs), practiced: practiced_(who.annotator_id) });
+    if (a === 'login') return out_({ ok: true, service: 'trace-task-b', version: VERSION, name: who.name, progress: progress_(who.annotator_id, body.segs), practiced: practiced_(who.annotator_id) });
     if (a === 'load') return out_(load_(who.annotator_id, body.trace_id, body.seg_sha256));
     if (a === 'save') return out_(save_(who.annotator_id, body, false));
     if (a === 'submit') return out_(save_(who.annotator_id, body, true));
@@ -203,7 +217,7 @@ function admin_(body) {
   const a = body.action;
   if (a === 'admin_overview') {
     return {
-      ok: true, version: 5, allowed: allowed_(),
+      ok: true, version: VERSION, allowed: allowed_(),
       annotators: rows_('annotators').map(function (x) { return { annotator_id: normEmail_(x.annotator_id), name: x.name, active: isActive_(x), created_at: x.created_at, source: String(x.source || ''), slot: String(x.slot || '') }; }),
       annotations: rows_('annotations').map(function (x) { return { annotator_id: x.annotator_id, trace_id: x.trace_id, status: x.status, n_segments: x.n_segments, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, active_ms: x.active_ms, server_updated: x.server_updated, submitted_at: x.submitted_at, version: x.version, seg_sha256: String(x.seg_sha256 || '') }; })
     };
@@ -223,6 +237,30 @@ function admin_(body) {
     sheet_('annotations').getRange(r._row, 3).setValue('reopened');
     log_(r.annotator_id, r.trace_id, 'reopen', 'reopened', r.n_labeled, r.n_flags, null);
     return { ok: true };
+  }
+  if (a === 'admin_correct_label' || a === 'admin_revert_label') {
+    // Corrects ONE label of a SUBMITTED window as a new, separate record; the annotator's row is only read.
+    const id = normEmail_(body.annotator_id), traceId = String(body.trace_id || ''), seg = String(body.seg_sha256 || '');
+    const r = find_(id, traceId, seg);
+    if (!r) return { ok: false, error: 'not_found' };
+    if (r.status !== 'submitted') return { ok: false, error: 'not_submitted' };
+    const labels = parse_(r.labels_json, []), i = Number(body.seg);
+    if (!(isFinite(i) && i >= 0 && i < labels.length && Math.floor(i) === i)) return { ok: false, error: 'bad_segment' };
+    const revert = a === 'admin_revert_label';
+    if (!revert && LABELS.indexOf(body.label) < 0) return { ok: false, error: 'bad_label' };
+    const prev = rows_('corrections').filter(function (x) { return normEmail_(x.annotator_id) === id && x.trace_id === traceId && String(x.seg_sha256) === seg && Number(x.seg) === i; });
+    const rev = prev.length + 1;
+    sheet_('corrections').appendRow([now_(), id, traceId, seg, i, rev, revert ? 'revert' : 'correct', revert ? (labels[i] || '') : body.label,
+      labels[i] || '', r.version, r.submitted_at, String(body.note || '').slice(0, 2000), String(body.corrected_by || '').slice(0, 120)]);
+    return { ok: true, revision: rev };
+  }
+  if (a === 'admin_corrections') {
+    // The full, append-only correction history (oldest first).
+    return { ok: true, corrections: rows_('corrections').map(function (x) {
+      return { server_ts: x.server_ts, annotator_id: normEmail_(x.annotator_id), trace_id: String(x.trace_id), seg_sha256: String(x.seg_sha256 || ''),
+        seg: Number(x.seg), revision: Number(x.revision) || 0, action: x.action, label: x.label, original_label: x.original_label,
+        original_version: x.original_version, original_submitted_at: x.original_submitted_at, note: x.note, corrected_by: x.corrected_by };
+    }) };
   }
   if (a === 'admin_export') {
     return {

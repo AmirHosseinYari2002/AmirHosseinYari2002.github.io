@@ -44,6 +44,25 @@
   .grid-tbl.compact th, .grid-tbl.compact td { padding: 6px 10px; }
   .grid-tbl th.rowh { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink-2); font-weight: 600; }
   tr.best td { background: #eef7f0; }
+  /* review & correct labels */
+  .rv-tbl { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--paper); }
+  .rv-tbl th, .rv-tbl td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  .rv-tbl th { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--paper); z-index: 1; }
+  .rv-tbl td.n { width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+  .rv-tbl td.lab { width: 210px; }
+  .rv-tbl td.txt { white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
+  .rv-tbl td.txt .prev { display: block; color: var(--muted); font-size: 12.5px; border-left: 3px solid var(--line-2); padding-left: 8px; margin-bottom: 6px; max-height: 4.8em; overflow: hidden; }
+  .rv-tbl tr.dis td.n { box-shadow: inset 4px 0 0 #d98b80; } .rv-tbl tr.res td.n { box-shadow: inset 4px 0 0 #8fb1e8; } .rv-tbl tr.agr td.n { box-shadow: inset 4px 0 0 #9fd0b0; }
+  .rv-tbl tr.dis { background: #fdf6f5; } .rv-tbl tr.res { background: #f5f8fd; }
+  .rv-tbl tr.wh td { background: #f1f3ee; font-weight: 600; font-size: 13px; }
+  .rv-was { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; } .rv-was s { color: #a0524a; }
+  .rv-stale { display: block; font-size: 12px; color: #8a2a20; margin-top: 3px; }
+  .rv-flag { display: block; font-size: 12px; color: #7a5300; background: #fbf3dc; border-radius: 6px; padding: 3px 6px; margin-top: 4px; white-space: pre-wrap; }
+  .rv-ed { display: grid; gap: 6px; margin-top: 6px; } .rv-ed .opts { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rv-ed .opts button { border: 1px solid transparent; cursor: pointer; } .rv-ed .opts button.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .rv-ed input { font: inherit; font-size: 13px; border: 1px solid var(--line-2); border-radius: 8px; padding: 5px 8px; }
+  .rv-ctx { white-space: pre-wrap; color: var(--muted); font-size: 13px; border-left: 3px solid var(--line-2); padding-left: 10px; max-height: 220px; overflow: auto; margin: 6px 0; }
+  .rv-bar select, .rv-bar input { font: inherit; border: 1px solid var(--line-2); border-radius: 8px; padding: 5px 8px; background: #fff; max-width: 100%; }
 </style>
 </head>
 <body>
@@ -68,6 +87,20 @@
     <div class="tbl-wrap"><table class="grid-tbl" id="progTbl"></table></div>
     <div class="note warn" id="otherNote" hidden></div>
 
+    <h2>Review &amp; correct labels</h2>
+    <p class="muted small">Both annotators' submitted labels for every segment, side by side, in the platform's shared order, with the flags and notes they left. Use it to find where the guidelines were unclear and to correct mistakes. <b>Correct</b> stores a researcher correction of one label as a <b>new, separate record</b> (with the annotator's original label): the annotator's submission, its history and their own view never change, and every correction and revert is kept. A correction applies only to the submission it was made on; if a window is reopened and submitted again, it is shown as out of date and not used. The judges' labels are deliberately not shown here, so the review stays independent of them.</p>
+    <div class="agr-box rv-bar">
+      <div class="agr-row"><label class="small">Window <select id="rvWin"></select></label> <button type="button" class="btn sm" id="rvPrev">‹ Prev</button><button type="button" class="btn sm" id="rvNext">Next ›</button>
+        <label class="small"><input type="radio" name="rvScope" value="win" checked> this window</label><label class="small"><input type="radio" name="rvScope" value="all"> all windows</label></div>
+      <div class="agr-row"><label class="small"><input type="radio" name="rvShow" value="dis" checked> disagreements only</label><label class="small"><input type="radio" name="rvShow" value="all"> all segments</label><label class="small"><input type="radio" name="rvShow" value="corr"> corrected only</label>
+        <label class="small">Type <select id="rvPair"><option value="">all disagreements</option></select></label>
+        <label class="small"><input type="checkbox" id="rvPrevSeg" checked> show the previous segment</label></div>
+      <div class="agr-row"><label class="small">Corrections made by <input id="rvBy" placeholder="your name"></label> <button type="button" class="link small" id="rvReload">Reload</button> <button type="button" class="link small" id="rvDl" disabled>Download corrected labels (JSON)</button></div>
+      <div class="small" id="rvSum"></div>
+    </div>
+    <div id="rvInfo"></div>
+    <div id="rvOut"></div>
+
     <h2>Agreement</h2>
     <p class="muted small">Recomputed on every <b>Load progress</b> / refresh from the windows <b>both</b> annotators have submitted (drafts are not used), so the numbers grow window by window. Unit: one segment. 95% intervals: percentile bootstrap over windows (2,000 resamples, seed 20261115), because segments of one window are not independent. Primary statistic: Krippendorff's α (nominal); a segment flagged without a label is missing for that annotator.</p>
     <div class="agr-box">
@@ -75,6 +108,7 @@
       <div class="agr-row"><input type="file" id="refFiles" multiple accept=".json,.csv,text/csv,application/json"> <button type="button" class="link small" id="refForget">Forget loaded files</button></div>
       <div class="small" id="refInfo"></div>
       <div class="agr-row" id="agrJudges"></div>
+      <div class="agr-row"><b class="small">Data:</b> <label class="small"><input type="radio" name="agrData" value="orig" checked> annotators' original submissions (report this as inter-annotator reliability)</label> <label class="small"><input type="radio" name="agrData" value="corr"> with researcher corrections (your correction where one exists)</label></div>
       <div class="agr-row"><button type="button" class="btn sm" id="agrRun">Recompute now</button> <button type="button" class="link small" id="agrDl" disabled>Download all metrics (JSON)</button></div>
     </div>
     <div class="note" id="agrStatus" hidden></div>
@@ -268,9 +302,9 @@
       last = r; $('exportBtn').disabled = false;
       $('loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
       renderProgress(r); renderAnnotators(r); renderEstimate();
-      runAgreement();
-      if ((r.version || 0) < 5) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
-        + 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.');
+      await loadReview(); lastSig = ''; runAgreement();
+      if ((r.version || 0) < 6) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
+        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).'));
     } catch (err) {
       const t = err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message);
       msg('err', t); $('progEmpty').hidden = false; $('progEmpty').className = 'note err'; $('progEmpty').innerHTML = t + ' Progress cannot be shown until the admin key is accepted.';
@@ -297,12 +331,171 @@
       const out = { format: 'trace-task-b/v2', exported_at: r.exported_at, source: 'server', segmentation: SRC,
         windows: TRACES.map(t => ({ id: t.id, label: t.label, sha256: t.sha256, seg_sha256: t.seg_sha256, n_segments: t.segs.length })),
         annotations: r.annotations.filter(cur) };
+      try { out.corrections = (await api('admin_corrections')).corrections; } catch (e2) {}
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
       a.download = 'task-b_labels_' + r.exported_at.slice(0, 10) + '.json';
       document.body.appendChild(a); a.click(); a.remove();
     } catch (err) { msg('err', esc(err.message)); }
   });
+  // ================================================================ review & correct labels
+  // Reads the submitted windows (admin_export) and the append-only correction history (admin_corrections).
+  // Saving calls admin_correct_label / admin_revert_label, which only APPEND a row to the Corrections sheet;
+  // the annotator's own row (Annotations) and history (Log) are never written from this page.
+  const LABS_RV = ['CONSTRUCT', 'INSPECT', 'REVISE', 'REDIRECT', 'NONACTION'];
+  const RNAME = { label_uncertain: 'unsure of the label', segmentation_issue: 'segmentation issue', other: 'other' };
+  const RV = { ann: [], corr: [], ok: false, enabled: true, item: '', edit: null, busy: false };
+  try { $('rvBy').value = localStorage.getItem('ttb:rvBy') || ''; } catch (e) {}
+  $('rvBy').addEventListener('input', () => { try { localStorage.setItem('ttb:rvBy', $('rvBy').value.trim()); } catch (e) {} });
+  const pair2 = () => (last ? allowedList(last).filter(id => !roster(last).some(x => x.id === id && !x.can)).slice(0, 2) : []);
+  const short = id => String(id).split('@')[0];
+  function subOf(id, tid) {
+    const t = TBY[tid];
+    return RV.ann.find(a => String(a.annotator_id).toLowerCase() === id && a.trace_id === tid && a.status === 'submitted' && a.seg_sha256 === t.seg_sha256 && (a.labels || []).length === t.segs.length) || null;
+  }
+  // effective labels of an annotator's window: the submission, with the latest valid correction per segment
+  function effective(id, tid) {
+    const w = subOf(id, tid); if (!w) return null;
+    const t = TBY[tid], orig = w.labels.map(x => (LABS_RV.indexOf(x) >= 0 ? x : null)), labels = orig.slice(), info = {};
+    const mine = RV.corr.filter(c => c.annotator_id === id && c.trace_id === tid && c.seg_sha256 === t.seg_sha256).sort((a, b) => a.seg - b.seg || a.revision - b.revision);
+    mine.forEach(c => { (info[c.seg] = info[c.seg] || { hist: [] }).hist.push(c); });
+    Object.keys(info).forEach(k => {
+      const h = info[k].hist, c = h[h.length - 1], valid = String(c.original_version) === String(w.version);
+      info[k].last = c;
+      if (c.action === 'correct' && valid && LABS_RV.indexOf(c.label) >= 0) { labels[k] = c.label; info[k].corrected = labels[k] !== orig[k]; }
+      if (c.action === 'correct' && !valid) info[k].stale = true;
+    });
+    return { w, orig, labels, info, flags: Object.fromEntries((w.flags || []).map(f => [f.seg, f])) };
+  }
+  function nCorrections() { let n = 0; const P = pair2(); TRACES.forEach(t => P.forEach(id => { const e = effective(id, t.id); if (e) n += Object.values(e.info).filter(x => x.corrected).length; })); return n; }
+  async function loadReview() {
+    try {
+      const ex = await api('admin_export'); RV.ann = ex.annotations || [];
+      try { const co = await api('admin_corrections'); RV.corr = co.corrections || []; RV.enabled = true; } catch (err) { RV.corr = []; RV.enabled = false; }
+      RV.ok = true;
+    } catch (err) { RV.ok = false; $('rvInfo').innerHTML = '<div class="note err small">Could not load the labels: ' + esc(err.message) + '</div>'; return; }
+    $('rvDl').disabled = false;
+    renderReviewSelect(); renderReview();
+  }
+  const pairKey = (a, b) => [a || '—', b || '—'].sort().join(' ↔ ');
+  function renderReviewSelect() {
+    const P = pair2(); if (P.length < 2) return;
+    const pairs = {};
+    if (!RV.item || !TBY[RV.item]) RV.item = (TRACES.find(t => P.every(id => subOf(id, t.id))) || TRACES[0] || {}).id || '';
+    $('rvWin').innerHTML = TRACES.map((t, k) => {
+      const A = effective(P[0], t.id), B = effective(P[1], t.id);
+      let txt = 'not submitted by both';
+      if (A && B) {
+        let d = 0, r = 0;
+        A.orig.forEach((x, i) => { if (x !== B.orig[i]) { d++; pairs[pairKey(x, B.orig[i])] = (pairs[pairKey(x, B.orig[i])] || 0) + 1; if (A.labels[i] === B.labels[i]) r++; } });
+        txt = d ? d + ' disagreement' + (d > 1 ? 's' : '') + (r ? ' · ' + r + ' resolved' : '') : 'full agreement';
+      } else if (A || B) txt = 'submitted by ' + short(A ? P[0] : P[1]) + ' only';
+      return '<option value="' + esc(t.id) + '"' + (t.id === RV.item ? ' selected' : '') + '>' + (k + 1) + '. ' + esc(t.id) + ' — ' + esc(txt) + '</option>';
+    }).join('');
+    const cur = $('rvPair').value;
+    $('rvPair').innerHTML = '<option value="">all disagreements</option>' + Object.keys(pairs).sort((a, b) => pairs[b] - pairs[a]).map(k => '<option value="' + esc(k) + '"' + (k === cur ? ' selected' : '') + '>' + esc(k) + ' (' + pairs[k] + ')</option>').join('');
+  }
+  const chip = l => (l ? '<span class="tagc t-' + l + '">' + l + '</span>' : '<span class="muted small">no label</span>');
+  function labCell(id, tid, i, E) {
+    const x = E.info[i] || {}, ed = RV.edit && RV.edit.id === id && RV.edit.tid === tid && RV.edit.i === i ? RV.edit : null;
+    let h = chip(E.labels[i]);
+    if (x.corrected) h += '<span class="rv-was">corrected (rev. ' + x.last.revision + (x.last.corrected_by ? ', ' + esc(x.last.corrected_by) : '') + ') · was <s>' + esc(E.orig[i] || '—') + '</s>' + (x.last.note ? ' · ' + esc(x.last.note) : '') + '</span>';
+    if (x.stale) h += '<span class="rv-stale">Correction out of date (the window was submitted again); not applied.</span>';
+    const f = E.flags[i];
+    if (f) h += '<span class="rv-flag">⚑ ' + esc(RNAME[f.reason] || f.reason) + ((f.alts || []).length ? ' · also considered ' + f.alts.map(esc).join(', ') : '') + (f.note ? '\n' + esc(f.note) : '') + '</span>';
+    const key = esc(id) + '|' + esc(tid) + '|' + i;
+    if (ed) {
+      h += '<div class="rv-ed"><div class="opts">' + LABS_RV.map(l => '<button type="button" class="tagc t-' + l + (ed.label === l ? ' on' : '') + '" data-rvpick="' + l + '">' + l.slice(0, 4) + '</button>').join('') + '</div>' +
+        '<input id="rvNote" placeholder="Reason (kept with the correction)" value="' + esc(ed.note) + '">' +
+        '<div><button type="button" class="btn primary sm" data-rvsave="1"' + (ed.label && ed.label !== E.labels[i] ? '' : ' disabled') + '>Save</button> <button type="button" class="link small" data-rvcancel="1">Cancel</button></div></div>';
+    } else if (RV.enabled) {
+      h += '<div style="margin-top:4px"><button type="button" class="link small" data-rvedit="' + key + '">Correct</button>' + (x.corrected ? ' · <button type="button" class="link small" data-rvrevert="' + key + '">Revert</button>' : '') +
+        (x.last ? ' · <span class="muted small" title="' + esc(x.hist.map(c => 'rev ' + c.revision + ' ' + c.action + ' ' + (c.label || '') + ' ' + String(c.server_ts).slice(0, 16) + (c.note ? ' — ' + c.note : '')).join('\n')) + '">history (' + x.hist.length + ')</span>' : '') + '</div>';
+    }
+    return h;
+  }
+  function rowsFor(tid, show, pair, withPrev) {
+    const P = pair2(), t = TBY[tid], A = effective(P[0], tid), B = effective(P[1], tid);
+    if (!A || !B) return { html: '', n: 0, d: 0, r: 0, missing: true };
+    let html = '', n = 0, d = 0, r = 0;
+    t.segs.forEach((s, i) => {
+      const dis = A.orig[i] !== B.orig[i], res = dis && A.labels[i] === B.labels[i];
+      const anyCorr = (A.info[i] && A.info[i].corrected) || (B.info[i] && B.info[i].corrected);
+      if (dis) d++; if (res) r++;
+      if (show === 'dis' && !dis) return;
+      if (show === 'corr' && !anyCorr) return;
+      if (pair && pairKey(A.orig[i], B.orig[i]) !== pair) return;
+      n++;
+      const prev = withPrev && i > 0 ? '<span class="prev">' + esc(t.text.slice(t.segs[i - 1][1], t.segs[i - 1][2]).trim()) + '</span>' : '';
+      html += '<tr class="' + (res ? 'res' : dis ? 'dis' : 'agr') + '" id="rv-' + esc(tid) + '-' + i + '"><td class="n">' + (i + 1) + '</td><td class="txt">' + prev + esc(t.text.slice(s[1], s[2]).trim()) + '</td><td class="lab">' + labCell(P[0], tid, i, A) + '</td><td class="lab">' + labCell(P[1], tid, i, B) + '</td></tr>';
+    });
+    return { html, n, d, r };
+  }
+  function renderReview() {
+    const P = pair2();
+    if (!RV.ok) return;
+    if (P.length < 2) { $('rvOut').innerHTML = '<p class="muted small">Needs two annotators.</p>'; return; }
+    $('rvInfo').innerHTML = RV.enabled ? '' : '<div class="note warn small">The backend does not know corrections yet: deploy the updated <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). Until then this section is read-only.</div>';
+    const scope = (document.querySelector('[name=rvScope]:checked') || {}).value || 'win', show = (document.querySelector('[name=rvShow]:checked') || {}).value || 'dis';
+    const pair = $('rvPair').value, withPrev = $('rvPrevSeg').checked;
+    const head = '<thead><tr><th>#</th><th>Segment</th><th>' + esc(P[0]) + '</th><th>' + esc(P[1]) + '</th></tr></thead>';
+    let body = '', tot = { n: 0, d: 0, r: 0, w: 0 };
+    const ids = scope === 'all' ? TRACES.map(t => t.id) : [RV.item];
+    ids.forEach(tid => {
+      const t = TBY[tid], k = TRACES.indexOf(t) + 1, x = rowsFor(tid, show, pair, withPrev);
+      if (x.missing) { if (scope === 'win') body += '<tr><td colspan="4" class="muted small">This window has not been submitted by both annotators.</td></tr>'; return; }
+      tot.n += x.n; tot.d += x.d; tot.r += x.r; tot.w++;
+      if (scope === 'all' && x.n) body += '<tr class="wh"><td colspan="4">' + k + '. ' + esc(tid) + ' · ' + x.d + ' disagreement(s), ' + x.r + ' resolved · <button type="button" class="link small" data-rvopen="' + esc(tid) + '">open this window</button></td></tr>';
+      body += x.html;
+    });
+    let ctx = '';
+    if (scope === 'win' && TBY[RV.item]) {
+      const t = TBY[RV.item];
+      ctx = '<details><summary class="small" style="cursor:pointer;color:var(--green)">Problem and the context annotators saw before the window</summary><p class="small"><b>Problem:</b> ' + esc(t.question || '') + '</p>' + (t.context ? '<div class="rv-ctx">' + esc(t.context) + '</div>' : '') + '</details>';
+    }
+    $('rvSum').innerHTML = (scope === 'all' ? tot.w + ' window(s) submitted by both · ' : '') + '<b>' + tot.d + '</b> disagreement(s), <b>' + tot.r + '</b> resolved by a correction · ' + nCorrections() + ' label(s) corrected in total · showing ' + tot.n + ' segment(s). ' +
+      '<span class="muted">Row marker: red = the annotators disagree, blue = disagreement resolved by your correction, green = agree.</span>';
+    $('rvOut').innerHTML = ctx + '<div class="tbl-wrap" style="max-height:80vh;overflow:auto"><table class="rv-tbl">' + head + '<tbody>' + (body || '<tr><td colspan="4" class="muted small">Nothing to show with these filters.</td></tr>') + '</tbody></table></div>';
+  }
+  async function rvSend(action, id, tid, i, label, note) {
+    if (RV.busy) return; RV.busy = true;
+    try {
+      await api(action, { annotator_id: id, trace_id: tid, seg_sha256: TBY[tid].seg_sha256, seg: i, label: label, note: note, corrected_by: $('rvBy').value.trim() });
+      RV.edit = null;
+      const co = await api('admin_corrections'); RV.corr = co.corrections || [];
+      renderReviewSelect(); renderReview(); lastSig = ''; runAgreement();
+    } catch (err) { msg('err', 'Could not save: ' + esc(err.code === 'not_submitted' ? 'the window is no longer submitted (reopened?). Reload.' : err.message)); }
+    finally { RV.busy = false; }
+  }
+  $('rvWin').addEventListener('change', () => { RV.edit = null; RV.item = $('rvWin').value; renderReview(); });
+  const rvStep = d => { const k = TRACES.findIndex(t => t.id === RV.item) + d; if (k < 0 || k >= TRACES.length) return; RV.edit = null; RV.item = TRACES[k].id; $('rvWin').value = RV.item; renderReview(); };
+  $('rvPrev').addEventListener('click', () => rvStep(-1)); $('rvNext').addEventListener('click', () => rvStep(1));
+  ['rvPair', 'rvPrevSeg'].forEach(i => $(i).addEventListener('change', renderReview));
+  document.querySelectorAll('[name=rvScope],[name=rvShow]').forEach(el => el.addEventListener('change', renderReview));
+  $('rvReload').addEventListener('click', () => { RV.edit = null; loadReview(); });
+  $('rvOut').addEventListener('input', e => { if (e.target.id === 'rvNote' && RV.edit) RV.edit.note = e.target.value; });
+  $('rvOut').addEventListener('click', e => {
+    const t = e.target;
+    const ed = t.closest('[data-rvedit]'); if (ed) { const [id, tid, i] = ed.dataset.rvedit.split('|'); const E = effective(id, tid); RV.edit = { id, tid, i: +i, label: '', note: '' }; renderReview(); return; }
+    const pk = t.closest('[data-rvpick]'); if (pk && RV.edit) { RV.edit.label = pk.dataset.rvpick; renderReview(); const n = $('rvNote'); if (n) n.focus(); return; }
+    if (t.closest('[data-rvcancel]')) { RV.edit = null; renderReview(); return; }
+    if (t.closest('[data-rvsave]') && RV.edit) { const x = RV.edit; rvSend('admin_correct_label', x.id, x.tid, x.i, x.label, x.note); return; }
+    const rv = t.closest('[data-rvrevert]'); if (rv) { const [id, tid, i] = rv.dataset.rvrevert.split('|'); if (confirm('Revert segment ' + (+i + 1) + ' of ' + tid + ' to ' + id + '\'s original label?')) rvSend('admin_revert_label', id, tid, +i, '', 'revert'); return; }
+    const op = t.closest('[data-rvopen]'); if (op) { RV.item = op.dataset.rvopen; $('rvWin').value = RV.item; document.querySelector('[name=rvScope][value=win]').checked = true; renderReview(); return; }
+  });
+  $('rvDl').addEventListener('click', () => {
+    const P = pair2(), out = { format: 'trace-task-b/v2+corrections', exported_at: new Date().toISOString(), segmentation: SRC,
+      note: 'Labels with researcher corrections applied where one exists (corrected_segments lists them); the original submissions are in original_labels. Keep apart from the original export.',
+      windows: TRACES.map(t => ({ id: t.id, label: t.label, sha256: t.sha256, seg_sha256: t.seg_sha256, n_segments: t.segs.length })), annotations: [], corrections: RV.corr };
+    TRACES.forEach(t => P.forEach(id => { const E = effective(id, t.id); if (!E) return;
+      out.annotations.push({ annotator_id: id, trace_id: t.id, seg_sha256: t.seg_sha256, version: E.w.version, submitted_at: E.w.submitted_at, labels: E.labels, original_labels: E.orig,
+        corrected_segments: Object.keys(E.info).filter(k => E.info[k].corrected).map(Number), flags: E.w.flags }); }));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
+    a.download = 'task-b_labels_corrected_' + out.exported_at.slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
   // ================================================================ agreement (live)
   const MX = window.TaskBMetrics, LABS = MX.LABELS;
   const REF_KEY = ('ttb:refs:v3:' + ((window.TASKB_SOURCE || {}).judge || ''));
@@ -377,7 +570,7 @@
   });
   $('refForget').addEventListener('click', () => { REF = null; saveRefs(); lastSig = ''; runAgreement(); });
   $('agrRun').addEventListener('click', () => { lastSig = ''; runAgreement(); });
-  document.addEventListener('change', e => { if (e.target.closest('[data-agrj]')) { lastSig = ''; runAgreement(); } });
+  document.addEventListener('change', e => { if (e.target.closest('[data-agrj]') || e.target.name === 'agrData') { lastSig = ''; runAgreement(); } });
   $('agrDl').addEventListener('click', () => {
     if (!AGR) return;
     const a = document.createElement('a');
@@ -392,18 +585,20 @@
     if (agrBusy) { agrAgain = true; return; }
     agrBusy = true;
     try {
-      const ex = await api('admin_export');
+      const useCorr = ((document.querySelector('[name=agrData]:checked') || {}).value || 'orig') === 'corr';
+      if (!RV.ok) await loadReview();
+      const ex = { annotations: RV.ann };
       const names = allowedList(last).filter(id => !roster(last).some(x => x.id === id && !x.can));
       const H = {}; names.forEach(n => { H[n] = {}; });
       const ver = [];
       ex.annotations.forEach(a => {
         const id = String(a.annotator_id).toLowerCase(), t = TBY[a.trace_id];
         if (!H[id] || !t || a.status !== 'submitted' || a.seg_sha256 !== t.seg_sha256 || (a.labels || []).length !== t.segs.length) return;
-        H[id][a.trace_id] = a.labels.map(x => (LABS.indexOf(x) >= 0 ? x : null)); ver.push(id + a.trace_id + a.version);
+        H[id][a.trace_id] = useCorr ? effective(id, a.trace_id).labels : a.labels.map(x => (LABS.indexOf(x) >= 0 ? x : null)); ver.push(id + a.trace_id + a.version);
       });
       const jsel = new Set(Array.from(document.querySelectorAll('[data-agrj]')).filter(c => c.checked).map(c => c.dataset.agrj));
       const J = {}; if (REF) Object.keys(REF.judges || {}).filter(n => jsel.has(n)).forEach(n => { J[n] = REF.judges[n].labels; });
-      const sig = ver.sort().join() + '|' + Object.keys(J).sort().join() + '|' + (REF ? REF.loaded_at : '');
+      const sig = (useCorr ? 'corr' + RV.corr.length : 'orig') + '|' + ver.sort().join() + '|' + Object.keys(J).sort().join() + '|' + (REF ? REF.loaded_at : '');
       if (sig === lastSig) return;
       lastSig = sig;
       const ann = names.filter(n => Object.keys(H[n]).length);
@@ -426,18 +621,19 @@
         jv = MX.judgesVsHumans(HH, J, idsJ, BIJ, hrJ, meta);
       }
       const nseg = ids.reduce((t, i) => t + TBY[i].segs.length, 0);
-      AGR = { computed_at: new Date().toISOString(), segmentation: SRC, prereg: MX.PREREG, n_boot: MX.N_BOOT, seed: MX.SEED,
+      AGR = { computed_at: new Date().toISOString(), data: useCorr ? 'with researcher corrections' : 'original submissions', n_corrected_labels: useCorr ? nCorrections() : 0, segmentation: SRC, prereg: MX.PREREG, n_boot: MX.N_BOOT, seed: MX.SEED,
         annotators: names.slice(0, 2), windows: ids.length, window_ids: ids, segments: nseg,
         human: { verdict: hr.verdict, lower_one_sided_95: hr.lower, table: hr.table, per_label: hr.hh.per_label, confusion: hr.C, n_pairs: hr.hh.n },
         human_llm: jv ? { windows: idsJ.length, annotator_alpha_on_these_windows: hrJ.hh.alpha, table: jv.rows,
           detail: Object.fromEntries(Object.keys(jv.detail).map(k => [k, { per_annotator: jv.detail[k].perAnn, consensus: jv.detail[k].consensus, consensus_confusion: jv.detail[k].consensusC, alt_test: jv.detail[k].alt, by_model: jv.detail[k].byModel }])) } : null,
         strata: meta ? [].concat(MX.stratumTable(HH[names[0]], HH[names[1]], ids, meta, 'annotators'),
-          ...Object.keys(J).map(j => MX.stratumTable(HH[names[0]], J[j], idsJ, meta, j + ' vs ' + names[0]))) : null,
+          ...Object.keys(J).map(j => MX.stratumTable(HH[names[0]], J[j], idsJ, meta, j + ' vs ' + names[0])),
+          ...Object.keys(J).map(j => MX.stratumTable(HH[names[1]], J[j], idsJ, meta, j + ' vs ' + names[1]))) : null,
         model_rates: meta && Object.keys(J).length ? MX.modelRates(HH, J, idsJ, meta) : null,
         judges_info: REF ? Object.fromEntries(Object.keys(J).map(j => [j, REF.judges[j].info])) : {} };
       renderAgreement(AGR);
       $('agrDl').disabled = false;
-      agrStatus('', 'Computed on <b>' + ids.length + ' of ' + TRACES.length + '</b> windows (' + nseg.toLocaleString() + ' segments) submitted by both annotators' + (Object.keys(J).length ? '; ' + Object.keys(J).length + ' judge(s) compared on ' + idsJ.length + ' window(s)' : '') + '. ' + new Date().toLocaleTimeString() + '.');
+      agrStatus('', (useCorr ? '<b>With your corrections</b> (' + nCorrections() + ' label(s)). ' : 'Original submissions. ') + 'Computed on <b>' + ids.length + ' of ' + TRACES.length + '</b> windows (' + nseg.toLocaleString() + ' segments) submitted by both annotators' + (Object.keys(J).length ? '; ' + Object.keys(J).length + ' judge(s) compared on ' + idsJ.length + ' window(s)' : '') + '. ' + new Date().toLocaleTimeString() + '.');
     } catch (err) {
       agrStatus('err', 'Agreement could not be computed: ' + esc(err.message || String(err)));
     } finally {
