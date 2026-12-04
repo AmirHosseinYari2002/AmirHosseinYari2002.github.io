@@ -20,6 +20,12 @@
  *                 "Review & correct labels"). Every save or revert adds one row; the annotator's row in Annotations,
  *                 the Log and the annotator's own view are never changed. A correction refers to the submission
  *                 version it was made on (original_version); if the annotator re-submits, it no longer applies.
+ *
+ * Human labels on Google Drive (researcher page, "Save corrected labels to Drive"): the page builds the corrected labels
+ * and this script writes them to <folder>/human_labels/taskB_human_labels.json (one file, overwritten; Drive keeps the
+ * earlier versions under File → Version history). The folder is set once from the researcher page and kept in Script
+ * Properties (DRIVE_FOLDER_ID). Writing to Drive needs the Drive permission: after pasting a new version of this file,
+ * run `setup` once from the editor and accept the Drive permission, then deploy a new version.
  */
 
 const LABELS = ['CONSTRUCT', 'INSPECT', 'REVISE', 'REDIRECT', 'NONACTION'];
@@ -32,7 +38,9 @@ const SHEETS = {
   corrections: ['server_ts', 'annotator_id', 'trace_id', 'seg_sha256', 'seg', 'revision', 'action', 'label', 'original_label',
     'original_version', 'original_submitted_at', 'note', 'corrected_by']
 };
-const VERSION = 6;
+const VERSION = 7;
+const HUMAN_LABELS_DIR = 'human_labels';
+const HUMAN_LABELS_FILE = 'taskB_human_labels.json';
 const CELL_MAX = 49000; // Google Sheets limit is 50,000 characters per cell
 // The only annotators who can sign in to Task B.
 const ANNOTATORS = [
@@ -54,6 +62,19 @@ function setup() {
   let key = props.getProperty('ADMIN_KEY');
   if (!key) { key = Utilities.getUuid().replace(/-/g, ''); props.setProperty('ADMIN_KEY', key); }
   Logger.log('ADMIN KEY: ' + key);
+  DriveApp.getRootFolder();   // asks for the Drive permission used by "Save corrected labels to Drive"
+}
+
+function folderId_(v) {
+  const m = String(v || '').match(/[-\w]{25,}/);
+  return m ? m[0] : '';
+}
+function driveTarget_() {
+  const id = PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDER_ID');
+  if (!id) return null;
+  const root = DriveApp.getFolderById(id);
+  const it = root.getFoldersByName(HUMAN_LABELS_DIR);
+  return { root: root, dir: it.hasNext() ? it.next() : null };
 }
 
 function cap_(k) { return k.charAt(0).toUpperCase() + k.slice(1); }
@@ -261,6 +282,38 @@ function admin_(body) {
         seg: Number(x.seg), revision: Number(x.revision) || 0, action: x.action, label: x.label, original_label: x.original_label,
         original_version: x.original_version, original_submitted_at: x.original_submitted_at, note: x.note, corrected_by: x.corrected_by };
     }) };
+  }
+  if (a === 'admin_drive_status') {
+    try {
+      const t = driveTarget_();
+      if (!t) return { ok: true, folder: null };
+      const f = t.dir ? t.dir.getFilesByName(HUMAN_LABELS_FILE) : null, file = f && f.hasNext() ? f.next() : null;
+      return { ok: true, folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() },
+        file: file ? { url: file.getUrl(), updated: file.getLastUpdated().toISOString() } : null };
+    } catch (err) { return { ok: false, error: 'drive', detail: String(err) }; }
+  }
+  if (a === 'admin_save_human_labels') {
+    // Writes the corrected labels built by the researcher page to Drive. Nothing in the sheets changes.
+    try {
+      const props = PropertiesService.getScriptProperties();
+      if (body.folder) {
+        const id = folderId_(body.folder);
+        if (!id) return { ok: false, error: 'bad_folder' };
+        DriveApp.getFolderById(id).getName();   // throws if this account cannot open it
+        props.setProperty('DRIVE_FOLDER_ID', id);
+      }
+      const t = driveTarget_();
+      if (!t) return { ok: false, error: 'no_folder' };
+      const content = String(body.content || '');
+      let parsed; try { parsed = JSON.parse(content); } catch (e) { return { ok: false, error: 'bad_json' }; }
+      if (!parsed || parsed.format !== 'trace-task-b/human-labels/v1') return { ok: false, error: 'bad_format' };
+      const dir = t.dir || t.root.createFolder(HUMAN_LABELS_DIR);
+      const it = dir.getFilesByName(HUMAN_LABELS_FILE);
+      const file = it.hasNext() ? it.next() : dir.createFile(HUMAN_LABELS_FILE, content, 'application/json');
+      if (file.getBlob().getDataAsString() !== content) file.setContent(content);
+      log_('researcher', '', 'save_human_labels', 'drive', parsed.n_labels || 0, 0, { file: file.getId(), windows: (parsed.windows || []).length, n_corrected_labels: parsed.n_corrected_labels });
+      return { ok: true, url: file.getUrl(), updated: file.getLastUpdated().toISOString(), folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() } };
+    } catch (err) { return { ok: false, error: 'drive', detail: String(err) }; }
   }
   if (a === 'admin_export') {
     return {

@@ -96,6 +96,10 @@
         <label class="small">Type <select id="rvPair"><option value="">all disagreements</option></select></label>
         <label class="small"><input type="checkbox" id="rvPrevSeg" checked> show the previous segment</label></div>
       <div class="agr-row"><label class="small">Corrections made by <input id="rvBy" placeholder="your name"></label> <button type="button" class="link small" id="rvReload">Reload</button> <button type="button" class="link small" id="rvDl" disabled>Download corrected labels (JSON)</button></div>
+      <div class="agr-row"><b class="small">Human labels on Google Drive:</b> <label class="small">Drive folder <input id="drvFolder" placeholder="paste the TaskB folder link (once)" style="min-width:280px"></label>
+        <button type="button" class="btn sm" id="drvSave" disabled>Save corrected labels to Drive</button>
+        <label class="small"><input type="checkbox" id="drvAuto" checked> update the Drive file after every correction</label></div>
+      <div class="small" id="drvInfo"></div>
       <div class="small" id="rvSum"></div>
     </div>
     <div id="rvInfo"></div>
@@ -303,8 +307,8 @@
       $('loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
       renderProgress(r); renderAnnotators(r); renderEstimate();
       await loadReview(); lastSig = ''; runAgreement();
-      if ((r.version || 0) < 6) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
-        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).'));
+      if ((r.version || 0) < 7) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
+        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : ((r.version || 0) < 6 ? 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).' : 'Until then corrected labels cannot be saved to Google Drive.')));
     } catch (err) {
       const t = err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message);
       msg('err', t); $('progEmpty').hidden = false; $('progEmpty').className = 'note err'; $('progEmpty').innerHTML = t + ' Progress cannot be shown until the admin key is accepted.';
@@ -375,7 +379,7 @@
       RV.ok = true;
     } catch (err) { RV.ok = false; $('rvInfo').innerHTML = '<div class="note err small">Could not load the labels: ' + esc(err.message) + '</div>'; return; }
     $('rvDl').disabled = false;
-    renderReviewSelect(); renderReview();
+    renderReviewSelect(); renderReview(); drvStatus();
   }
   const pairKey = (a, b) => [a || '—', b || '—'].sort().join(' ↔ ');
   function renderReviewSelect() {
@@ -464,6 +468,7 @@
       RV.edit = null;
       const co = await api('admin_corrections'); RV.corr = co.corrections || [];
       renderReviewSelect(); renderReview(); lastSig = ''; runAgreement();
+      if ($('drvAuto').checked && DRV.known) drvSave(false);
     } catch (err) { msg('err', 'Could not save: ' + esc(err.code === 'not_submitted' ? 'the window is no longer submitted (reopened?). Reload.' : err.message)); }
     finally { RV.busy = false; }
   }
@@ -483,18 +488,62 @@
     const rv = t.closest('[data-rvrevert]'); if (rv) { const [id, tid, i] = rv.dataset.rvrevert.split('|'); if (confirm('Revert segment ' + (+i + 1) + ' of ' + tid + ' to ' + id + '\'s original label?')) rvSend('admin_revert_label', id, tid, +i, '', 'revert'); return; }
     const op = t.closest('[data-rvopen]'); if (op) { RV.item = op.dataset.rvopen; $('rvWin').value = RV.item; document.querySelector('[name=rvScope][value=win]').checked = true; renderReview(); return; }
   });
+  // corrected labels only (the submissions with the researcher's corrections applied), one file for both annotators
+  function humanLabels() {
+    const P = pair2(), out = { format: 'trace-task-b/human-labels/v1', created_at: new Date().toISOString(),
+      description: 'Task B human action labels: each annotator\'s submitted labels with the researcher\'s corrections applied. ' +
+        'labels[annotator][i] is the label of segment i (segment_ids[i]) of the window; agreed[i] is the label when both annotators agree after correction, else null.',
+      segmentation: SRC, label_set: LABS_RV, annotators: P, n_windows: 0, n_labels: 0, n_corrected_labels: 0, n_agreed: 0, windows: [] };
+    TRACES.forEach(t => {
+      const E = P.map(id => effective(id, t.id));
+      if (!E.some(Boolean)) return;
+      const labels = {}; P.forEach((id, k) => { if (E[k]) { labels[id] = E[k].labels; out.n_labels += E[k].labels.filter(Boolean).length; out.n_corrected_labels += Object.values(E[k].info).filter(x => x.corrected).length; } });
+      const agreed = E[0] && E[1] ? E[0].labels.map((x, i) => (x && x === E[1].labels[i] ? x : null)) : null;
+      if (agreed) out.n_agreed += agreed.filter(Boolean).length;
+      out.windows.push({ id: t.id, label: t.label, seg_sha256: t.seg_sha256, n_segments: t.segs.length, segment_ids: t.segs.map(x => x[0]),
+        submitted_by: P.filter((id, k) => E[k]), labels, agreed });
+      out.n_windows++;
+    });
+    return out;
+  }
   $('rvDl').addEventListener('click', () => {
-    const P = pair2(), out = { format: 'trace-task-b/v2+corrections', exported_at: new Date().toISOString(), segmentation: SRC,
-      note: 'Labels with researcher corrections applied where one exists (corrected_segments lists them); the original submissions are in original_labels. Keep apart from the original export.',
-      windows: TRACES.map(t => ({ id: t.id, label: t.label, sha256: t.sha256, seg_sha256: t.seg_sha256, n_segments: t.segs.length })), annotations: [], corrections: RV.corr };
-    TRACES.forEach(t => P.forEach(id => { const E = effective(id, t.id); if (!E) return;
-      out.annotations.push({ annotator_id: id, trace_id: t.id, seg_sha256: t.seg_sha256, version: E.w.version, submitted_at: E.w.submitted_at, labels: E.labels, original_labels: E.orig,
-        corrected_segments: Object.keys(E.info).filter(k => E.info[k].corrected).map(Number), flags: E.w.flags }); }));
-    const a = document.createElement('a');
+    const out = humanLabels(), a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
-    a.download = 'task-b_labels_corrected_' + out.exported_at.slice(0, 10) + '.json';
+    a.download = 'taskB_human_labels_' + out.created_at.slice(0, 10) + '.json';
     document.body.appendChild(a); a.click(); a.remove();
   });
+  // ---------------- save to Google Drive (through the backend, which runs as the script owner) ----------------
+  const DRV = { known: false, busy: false, again: false };
+  try { $('drvAuto').checked = localStorage.getItem('ttb:drvAuto') !== '0'; } catch (e) {}
+  $('drvAuto').addEventListener('change', () => { try { localStorage.setItem('ttb:drvAuto', $('drvAuto').checked ? '1' : '0'); } catch (e) {} });
+  function drvShow(r) {
+    if (r && r.folder) { DRV.known = true; $('drvFolder').placeholder = 'saving to: ' + r.folder.name + ' (paste another link to change)'; }
+    $('drvInfo').innerHTML = r && r.file ? 'Saved: <a href="' + esc(r.file.url || r.url) + '" target="_blank" rel="noopener">' + esc((r.folder ? r.folder.name + '/' : '') + 'human_labels/taskB_human_labels.json') + '</a> · ' + esc(new Date(r.file.updated).toLocaleString()) :
+      r && r.folder ? 'Folder: <a href="' + esc(r.folder.url) + '" target="_blank" rel="noopener">' + esc(r.folder.name) + '</a> · not saved yet.' : '<span class="muted">Paste the Drive folder link once (e.g. your <b>TaskB</b> folder); the file goes to <code>human_labels/taskB_human_labels.json</code> inside it.</span>';
+  }
+  async function drvStatus() {
+    try { const r = await api('admin_drive_status'); drvShow(r); $('drvSave').disabled = false; }
+    catch (err) {
+      $('drvSave').disabled = err.code === 'unknown_action';
+      $('drvInfo').innerHTML = err.code === 'unknown_action' ? '<span class="note warn small">Deploy the updated <code>backend/Code.gs</code> (backend version 7) to save to Drive: paste it, run <code>setup</code> once and accept the Drive permission, then Deploy → Manage deployments → Edit → New version.</span>'
+        : '<span class="note warn small">Drive is not reachable from the backend (' + esc(err.code) + '). In the Apps Script editor run <code>setup</code> once and accept the Drive permission, then deploy a new version.</span>';
+    }
+  }
+  async function drvSave(manual) {
+    if (DRV.busy) { DRV.again = true; return; }
+    const folder = $('drvFolder').value.trim();
+    if (!folder && !DRV.known) { if (manual) $('drvInfo').innerHTML = '<span class="note warn small">Paste the Drive folder link first.</span>'; return; }
+    DRV.busy = true; $('drvSave').disabled = true; $('drvInfo').textContent = 'Saving to Drive…';
+    try {
+      const out = humanLabels();
+      const r = await api('admin_save_human_labels', { folder: folder, content: JSON.stringify(out) });
+      $('drvFolder').value = ''; drvShow({ folder: r.folder, file: { url: r.url, updated: r.updated } });
+      $('drvInfo').innerHTML += ' · ' + out.n_windows + ' windows, ' + out.n_labels.toLocaleString() + ' labels (' + out.n_corrected_labels + ' corrected).';
+    } catch (err) {
+      $('drvInfo').innerHTML = '<span class="note err small">Not saved: ' + esc(err.code === 'bad_folder' ? 'that is not a Drive folder link' : err.code === 'drive' ? 'the backend cannot write to that folder (run setup once and accept the Drive permission; the script owner needs edit access to the folder)' : err.code === 'no_folder' ? 'paste the Drive folder link first' : err.message) + '</span>';
+    } finally { DRV.busy = false; $('drvSave').disabled = false; if (DRV.again) { DRV.again = false; drvSave(false); } }
+  }
+  $('drvSave').addEventListener('click', () => drvSave(true));
 
   // ================================================================ agreement (live)
   const MX = window.TaskBMetrics, LABS = MX.LABELS;
