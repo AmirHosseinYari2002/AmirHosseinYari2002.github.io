@@ -154,7 +154,7 @@
   border: 1px solid rgba(214, 226, 244, 0.72);
   border-radius: 0.58rem;
   color: #071022;
-  background: linear-gradient(145deg, #ffffff, #eef3f9);
+  background: #ffffff;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), inset 0 1px #fff;
   text-decoration: none;
 }
@@ -173,11 +173,12 @@
   object-fit: contain;
 }
 
-.cv-logo--sharif { width: 78%; height: 92%; }
-.cv-logo--mbzuai { width: 100%; height: 88%; }
-.cv-logo--epfl { width: 94%; height: 80%; }
-.cv-logo--basir { width: 92%; height: 88%; }
-.cv-logo--behyaar { width: 94%; height: 76%; }
+/* Logos are trimmed to their artwork; sizes below balance them optically. */
+.cv-logo--sharif { width: auto; height: 86%; }
+.cv-logo--basir { width: auto; height: 86%; }
+.cv-logo--mbzuai { width: 100%; height: auto; }
+.cv-logo--epfl { width: 74%; height: auto; }
+.cv-logo--behyaar { width: 86%; height: auto; }
 
 .cv-credential__body,
 .cv-entry__body {
