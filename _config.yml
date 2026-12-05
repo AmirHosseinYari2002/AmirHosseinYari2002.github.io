@@ -166,6 +166,11 @@ exclude:
   - trace-task-a/backend
   - trace-task-b/README.md
   - trace-task-b/backend
+  - trace-task-c/README.md
+  - trace-task-c/backend
+  - trace-task-c/tools
+  - trace-task-c/tests
+  - trace-task-c/private
   - trace-task-b/analysis
   - trace-task-b/tools
   - trace-task-b/notebooks

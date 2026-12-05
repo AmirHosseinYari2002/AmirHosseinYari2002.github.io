@@ -1,0 +1,177 @@
+# TRACE · Task C: quality validation of measures A–D
+
+Annotators validate the LLM judges behind four reasoning-quality measures of the paper: **A** inspection adequacy,
+**B** doubt responsiveness, **C** revision accuracy and **D** revision propagation (E uses no judge and is out of scope).
+They read short excerpts of segmented traces, answer a fixed, staged sequence of questions, and the site exports their
+answers with timing. Hosted at `https://<your-site>/trace-task-c/`; researcher page at `…/trace-task-c/admin.html`.
+
+**This build runs on the demo data** (the paper's running example, x² − 5x + 6 = 0). The site is entirely data-driven:
+replacing `data/items.json` is the only step needed to run the real study.
+
+| File | Purpose |
+|---|---|
+| `index.html`, `app.js`, `styles.css` | Annotator site: access code → instructions → practice with feedback → scored blocks → finish |
+| `admin.html`, `admin.js`, `admin.css` | Researcher page: progress, completeness, blind adjudication, gold export |
+| `core.js` | Shared logic (validation, item order, stage rules, export, adjudication); also runs in Node |
+| `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
+| `config.js` | Backend URL, contact e-mail, data file paths |
+| `data/items.json` | The items (now: `demo_items.json`) |
+| `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
+| `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
+| `data/guidelines.md` | Guidelines shown on the instructions page and in the Guidelines panel (placeholder) |
+| `data/practice_key.json` | Expected answers and feedback of the practice items (the only answer file the site loads) |
+| `lib/` | KaTeX 0.16 and the fonts, bundled: the site makes no external request except to the backend |
+| `backend/Code.gs`, `backend/Assignments.gs` | Google Apps Script backend (Google Sheet), as for Task A/B |
+| `tools/make_assignments.py` | Writes `assignments.json` and `Assignments.gs` from a list of annotators |
+| `tools/validate.js` | Checks `items.json` (and exports) before deploying |
+| `tests/` | `core.test.js` (Node) and `e2e.js` (Playwright): the acceptance checklist |
+
+## Demo
+
+* Annotators: `DEMO1` (code `demo`) and `DEMO2` (code `demo2`), domain `demo`. Admin code: `demo-admin`.
+* The three demo items are practice items. `index.html?scored=1` treats them as **one scored block** (test mode), so that
+  the break screen, the export and the adjudication can be tried; test-mode answers are stored apart from the study
+  (session `scored-test`, export `DEMO1.scored-test.json`) and the admin page has a *Test mode* switch.
+* With `apiUrl` empty in `config.js` the site runs in **local-only mode**: answers stay in the browser, the finish
+  screen downloads the export, and the admin page works from export files (*Load export files…*).
+
+**Replace the demo codes before the study** (they are public in this README).
+
+## What the annotator sees
+
+1. **Access code** (no account, no e-mail). The code maps to an annotator ID and a domain.
+2. **Instructions** (`guidelines.md`), then a consent tick (“without any AI assistant”). The guidelines stay available
+   on every item from the **Guidelines** button (side panel; the item keeps its state).
+3. **Practice**: the domain's practice items in the order doubt, check, revision. After each, the annotator's answers
+   are shown next to the practice key with the feedback text. Practice answers are stored with `practice: true`.
+4. **Scored items**, block by block: blocks with doubt/check items first, then revision-only blocks, each group in
+   block-number order; inside a block a shuffle seeded by the annotator's `seed` (so a resumed session keeps its order).
+   A screen introduces the scored items after practice, and a mandatory screen introduces the revision task before the
+   first revision item.
+5. A **break screen** after every block (items done, items left, time worked), then the **finish** screen, which
+   writes the export and confirms it was saved.
+
+Item screen: header (annotator, domain, block and item counter, time on item, Guidelines, Flag); the problem (KaTeX:
+`$…$`, `$$…$$`; plain text also works); the trace as numbered segments (“Segment 4”) with greyed context, the anchor in
+amber, the target / doubted content in blue, earlier checks in violet, the selected response in green, with a legend;
+the questions of the current step on the right. Earlier context longer than `context_collapse_chars` is collapsed
+behind *Show earlier reasoning* (logged as `opened_earlier_context`). Number keys choose options of the active question,
+Enter moves to the next step. Every item has a comment box and the flag “Something is wrong with this item”.
+
+**Staged reveal is strict.** The page is rebuilt from the saved state on every change and contains only the text of the
+steps reached so far: in a doubt item the following reasoning is not in the page at step 1; in a check item the check
+episode is not in the page at step 1; in a revision item the gold answer and the reference solution are in the page
+only at step 3 (with the scratch notes and the soft countdown of `truth_cap_seconds`). Answers of completed steps are
+locked. Answering *no* to `is_doubt`, `is_check` or `is_revision` ends the item; fields that were not asked are `null`.
+Step 4 of a revision item appears whenever the item has a propagation block.
+
+Time counts only while the tab is visible (`seconds`, `stage_seconds`, `truth_seconds`, `truth_capped`). Answers are
+saved after every click (browser, then server); closing the browser and signing in again resumes at the same item and
+step. **Reopen previous item** restarts the item just finished at step 1 with its answers filled in, and records
+`reopened: true`. **Download my answers** is always in the top bar.
+
+Never shown: the model, the trace code, whether the trace was correct, any judge verdict, other annotators' answers.
+`items.json` must not contain them: the site refuses an items file with keys such as `model`, `judge`, `verdict`,
+`substantive`, `truth_prior` (list `FORBIDDEN` in `core.js`) and ignores any other unknown field. Note that the gold
+answer is in `items.json` itself (the site only shows it at step 3); a determined annotator could open the file.
+
+## Replacing the data
+
+* **items.json** — copy the real file to `data/items.json` (format: Section 8.1 of the build specification). Check it:
+
+  ```bash
+  node trace-task-c/tools/validate.js trace-task-c/data/items.json
+  ```
+
+  It prints the counts and the block order per domain (84 scored items in 7 blocks of 12 per domain) or a readable error
+  naming the item and the missing field; the site shows the same errors. Change `items_version` whenever the content
+  changes: exports carry it and the SHA-256 of the file as loaded.
+* **assignments.json** — never write access codes in plain text. Run
+
+  ```bash
+  python3 trace-task-c/tools/make_assignments.py --annotator M1:math --annotator M2:math --annotator P1:physics --annotator P2:physics --annotator C1:chemistry --annotator C2:chemistry
+  ```
+
+  It writes `data/assignments.json` and `backend/Assignments.gs` (salted SHA-256 hashes only) and prints the plain codes,
+  also saved to `private/access_codes.csv` (git-ignored). `ID:DOMAIN:SEED:CODE` fixes a seed or a code. Paste
+  `Assignments.gs` into the Apps Script project and deploy a new version. Codes are random 12-character strings
+  (admin: 20); do not shorten them, the hashes are public.
+* **guidelines.md** — replace `data/guidelines.md` (headings, paragraphs, lists, block quotes, bold/italic, `code`,
+  links and `$…$` mathematics are rendered).
+* **practice key** — `data/practice_key.json`, keyed by the practice items' `item_id` (all domains in one file): the
+  expected value of each answer field, plus `feedback`.
+* **Question wording** — `data/questions.json`.
+
+Never deploy `private/key.csv` (item → trace code, model, correctness, sampling probability, judge verdicts) or the
+sampling manifest; `.gitignore` excludes `private/`, `key.csv` and `sampling_manifest*`.
+
+## Deploying
+
+1. **Backend** (as for Task A/B). Create a Google Sheet → Extensions → Apps Script. Paste `backend/Code.gs` as `Code.gs`
+   and `backend/Assignments.gs` as `Assignments.gs`. Run `setup` once (accept the Sheets and Drive permissions).
+   Deploy → New deployment → Web app, Execute as **Me**, access **Anyone**. Put the `/exec` URL in `config.js` (`apiUrl`).
+   After any change to either file: Deploy → Manage deployments → Edit → Version: **New version** → Deploy.
+2. **Site**: commit and push; GitHub Pages serves `trace-task-c/` (the README, `backend/`, `tools/`, `tests/` and
+   `private/` are excluded in `_config.yml`).
+3. Optional: on the admin page, *Study files → Exports on Google Drive*, paste a folder link. Exports are then also written
+   as files on Drive (below).
+
+Sheets: `Sessions` (one row per annotator and session: progress state), `Responses` (one row per annotator, session and
+item: the latest response), `Events` (append-only: open, step, complete, reopen, show earlier reasoning, export, finish),
+`Exports`, `Adjudications` (append-only; the latest decision per item and question counts).
+
+## Exports
+
+**Annotation export** (Section 8.3): `annotations/<annotator_id>.json`, written to durable storage at the end of every
+block and at the end of the session (Google Sheet always; Drive folder `annotations/` when set; test mode:
+`<annotator_id>.scored-test.json`). Get it from
+
+* the admin page, *Progress → Download* (built from the Sheet at that moment), or the Drive folder;
+* the annotator's *Download my answers* button (fallback; in local-only mode the finish screen downloads it).
+
+`answers` holds every field of the item type, `null` for questions not shown; segment selections are arrays of `idx`
+(`["approach"]` for the approach as a whole); `use_value` maps idx strings to `revised` / `prior` / `unclear`. The platform
+does not derive verified/weak checks or revision outcomes; the analysis does.
+
+```bash
+node trace-task-c/tools/validate.js trace-task-c/data/items.json annotations/M1.json annotations/M2.json
+```
+
+## Admin page
+
+Enter the admin code; *Load from server* (or *Load export files…*); choose *Study* or *Test mode*.
+
+* **Progress**: per annotator, practice and scored items done by type, time worked, median time per item type, flags and
+  reopened items, last activity, projected time left and finishing time (own medians after 3 items of a type, otherwise
+  the planned 3 / 3 / 5 min + 2.5 min per propagation step), and the export.
+* **Completeness**: items not completed by both annotators of a domain.
+* **Adjudication** (per domain, once both annotators completed every scored item): for each item and each question on
+  which the answers differ, the item with every step revealed, the two answers as **Answer X** and **Answer Y** in a random
+  order per item (no annotator IDs), and the final answer: X, Y or another option, with a note. Segment selections are
+  shown as X / Y marks and edited on the trace. Questions on which they agree are final and not shown. A decision on a
+  parent question (e.g. `is_doubt = no`) makes its dependent questions `null`. Decisions are kept in the browser and the
+  `Adjudications` sheet.
+* **Gold export**: `gold/<domain>.json` — per item the final `answers`, a `source` per question (`agreed` or
+  `adjudicated`) and the adjudicator's `notes`. Enabled when no question is open (a draft can be downloaded earlier);
+  *Save gold to Drive* writes it to `gold/` in the Drive folder.
+* **Study files**: counts per domain, block order and warnings (block sizes, mixed blocks).
+
+## Tests
+
+```bash
+node trace-task-c/tests/core.test.js     # validation, block order for 84 items, stage rules, adjudication and gold
+node trace-task-c/tests/e2e.js           # acceptance checklist in headless Chromium (needs playwright)
+```
+
+`e2e.js` runs DEMO1 through the practice (staged reveal, feedback = practice key, export valid), DEMO2 in test mode
+(reload mid-item resumes locked, “no” ends items with nulls), both annotators' exports through the blind adjudication
+to a gold file with correct sources, and checks that no data file names a model or carries a verdict and that no
+request leaves the site.
+
+## Open points (Section 14 of the specification)
+
+None blocks the demo; the site only displays what `items.json` contains. Still to settle before the real items: how
+doubts are detected and how far after a doubt the response is searched (length of `context_after`); whether
+`earlier_checks` lists every earlier check of the target (it must not be filled only when the judge said “redundant”);
+scoring of non-contradicting claim pairs in C; the definition of a risky step (offered as `risky_step`); and a timing
+pilot (about ten items per type; the admin page's medians per type show it).
