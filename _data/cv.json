@@ -36,7 +36,7 @@
       "date": "Dec 2024–Jul 2025",
       "location": "Geneva, Switzerland",
       "supervisor": "Prof. Mahsa Shoaran",
-      "logo": "/assets/images/logos/epfl.png",
+      "logo": "/assets/images/logos/epfl.svg",
       "logo_id": "epfl",
       "logo_alt": "EPFL logo",
       "highlights": [
@@ -49,7 +49,7 @@
       "url": "https://basirtechnologies.com/en/",
       "date": "Jul 2023–Jul 2024",
       "location": "Tehran, Iran",
-      "logo": "/assets/images/logos/basir.png",
+      "logo": "/assets/images/logos/basir-icon.png",
       "logo_id": "basir",
       "logo_alt": "Basir Technologies logo",
       "highlights": [
