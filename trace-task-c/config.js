@@ -4,7 +4,7 @@
 // contactEmail: shown to annotators for questions (leave empty to hide).
 // files:        the data files the site loads. Replacing data/items.json is the only step needed to run the real study.
 window.TASK_CONFIG = {
-  apiUrl: '',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbxqRwiGFWndFGx3PW6rsf6Ru8gFo1-6OFKwkHOtxLl4fzPmAxm9FZ9anJYUynmf7F1mcw/exec',
   contactEmail: '',
   files: {
     items: 'data/items.json',
