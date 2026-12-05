@@ -147,7 +147,7 @@
   display: flex;
   width: 8.6rem;
   height: 5.85rem;
-  padding: 0.72rem;
+  padding: 0.45rem 0.55rem;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -173,12 +173,12 @@
   object-fit: contain;
 }
 
-/* Logos are trimmed to their artwork; sizes below balance them optically. */
-.cv-logo--sharif { width: auto; height: 86%; }
-.cv-logo--basir { width: auto; height: 86%; }
+/* Logos are trimmed to their artwork and sized to fill the tile. */
+.cv-logo--sharif { width: auto; height: 100%; }
+.cv-logo--basir { width: auto; height: 100%; }
 .cv-logo--mbzuai { width: 100%; height: auto; }
-.cv-logo--epfl { width: 74%; height: auto; }
-.cv-logo--behyaar { width: 86%; height: auto; }
+.cv-logo--epfl { width: 88%; height: auto; }
+.cv-logo--behyaar { width: 94%; height: auto; }
 
 .cv-credential__body,
 .cv-entry__body {
