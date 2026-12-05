@@ -19,3 +19,9 @@ package-lock.json
 # Ignore folders related to IDEs
 .vscode/
 __pycache__/
+
+# Task C: the private key (model, trace code, correctness, judge verdicts), the sampling manifest and plain access codes
+trace-task-c/private/
+private/
+**/key.csv
+**/sampling_manifest*

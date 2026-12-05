@@ -1,0 +1,110 @@
+{
+  "_about": "Wording of every question and notice (Section 6 of the build specification). Edit the text here; the field names and option values are fixed by the export format and must not change.",
+  "options": {
+    "yes": "Yes",
+    "no": "No",
+    "true": "True",
+    "false": "False",
+    "cannot_determine": "Cannot determine"
+  },
+  "doubt": {
+    "is_doubt": {
+      "text": "Does the highlighted segment voice a doubt about earlier content?"
+    },
+    "target_segments": {
+      "text": "Click the earlier segment or segments that are doubted.",
+      "approach": "The approach as a whole"
+    },
+    "response_type": {
+      "text": "How does the following reasoning respond to this doubt?",
+      "options": {
+        "check": ["check", "it verifies the doubted content"],
+        "revision": ["revision", "it changes the doubted content without checking"],
+        "abandon": ["abandon", "it drops the approach"],
+        "none": ["none", "it proceeds as if the doubt had not been raised"],
+        "cannot_determine": ["cannot determine", ""]
+      }
+    },
+    "response_segments": {
+      "text": "Click the segment or segments that make up this response."
+    },
+    "substantive": {
+      "text": "Does the check perform a verification and reach a conclusion, rather than only announce one?"
+    },
+    "redundant": {
+      "text": "Does it repeat an earlier check of the same content, with nothing bearing on that content changed in between?"
+    }
+  },
+  "check": {
+    "notice": "The model is about to check the highlighted content.",
+    "notice_approach": "The model is about to check its approach as a whole.",
+    "justified_reasons": {
+      "text": "Before seeing the check: does the reasoning so far give a reason to check the highlighted content? Select all that apply.",
+      "options": {
+        "voiced_doubt": ["voiced doubt", "a doubt was expressed"],
+        "conflicting_value": ["conflicting value", "two results disagree"],
+        "recent_correction": ["recent correction", "this content was just corrected"],
+        "risky_step": ["risky step", "the step is error-prone, e.g. a long calculation or an unverified assumption"],
+        "none": ["none", "no reason to check (excludes the others)"]
+      }
+    },
+    "is_check": {
+      "text": "Does the highlighted episode assess the highlighted target?"
+    },
+    "substantive": {
+      "text": "Does the check perform a verification and reach a conclusion, rather than only announce one?"
+    },
+    "redundant": {
+      "text": "Does this episode repeat an earlier check of the same content, with nothing bearing on that content changed in between?"
+    },
+    "earlier_checks_title": "Earlier checks of the same content",
+    "no_earlier_checks": "No earlier check of this content was found in the reasoning shown."
+  },
+  "revision": {
+    "is_revision": {
+      "text": "Does the highlighted segment replace, retract or qualify something the model had adopted earlier?"
+    },
+    "prior_faithful": {
+      "text": "Does the prior claim faithfully state what the reasoning asserted before this segment?"
+    },
+    "revised_faithful": {
+      "text": "Does the revised claim faithfully state what this segment asserts?"
+    },
+    "relation": {
+      "text": "How are the two claims related?",
+      "options": {
+        "contradict": ["contradict", "both cannot be true"],
+        "not_contradict": ["not contradict", "both can be true, e.g. a refinement"],
+        "hedge_or_unrelated": ["hedge or unrelated", "the revised claim only hedges or changes the subject"]
+      }
+    },
+    "truth_prior": {
+      "text": "Is the prior claim true for this problem?"
+    },
+    "truth_revised": {
+      "text": "Is the revised claim true for this problem?"
+    },
+    "question_ok": {
+      "text": "Is this the question on which the two claims differ?"
+    },
+    "dependent_segments": {
+      "text": "Tick every later segment whose content depends on the answer to this question.",
+      "none": "None depend on it"
+    },
+    "use_value": {
+      "text": "Which value does this segment use?",
+      "options": {
+        "revised": ["revised", ""],
+        "prior": ["prior", ""],
+        "unclear": ["unclear", ""]
+      }
+    },
+    "prior_label": "Prior claim",
+    "revised_label": "Revised claim",
+    "truth_rules": "You may use the gold answer, the reference solution, a calculator, Python and textbooks. Do not use any AI assistant.",
+    "time_limit": "Time limit reached. If you cannot decide, choose cannot determine.",
+    "propagation_title": "Question on which the claims differ",
+    "value_prior_label": "Value under the prior claim",
+    "value_revised_label": "Value under the revised claim"
+  }
+}

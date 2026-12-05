@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACE · Task C · Admin</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="lib/katex/katex.min.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="admin.css">
+<script defer src="lib/katex/katex.min.js"></script>
+<script defer src="lib/katex/auto-render.min.js"></script>
+<script defer src="config.js"></script>
+<script defer src="core.js"></script>
+<script defer src="ui.js"></script>
+<script defer src="admin.js"></script>
+</head>
+<body data-view="admin">
+<header class="top">
+  <div class="wrap top-in">
+    <span class="brand">TRACE <span>/ Task C · Admin</span></span>
+    <nav class="toplinks" id="adminNav" hidden>
+      <button type="button" data-jump="secProgress">Progress</button>
+      <button type="button" data-jump="secComplete">Completeness</button>
+      <button type="button" data-jump="secAdj">Adjudication</button>
+      <button type="button" data-jump="secFiles">Study files</button>
+      <button type="button" id="lockBtn">Lock</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="wrap view" id="gate">
+  <p class="eyebrow">Researcher page</p>
+  <h1 class="h1">Task C · progress and adjudication</h1>
+  <form class="signin card" id="gateForm" autocomplete="off">
+    <h2>Admin code</h2>
+    <p class="muted">The admin code is the one written by <code>tools/make_assignments.py</code> (demo: <code>demo-admin</code>). It is checked against the hash in <code>assignments.json</code> and by the server.</p>
+    <label>Admin code <input id="adminCode" type="password" required autocomplete="off" spellcheck="false"></label>
+    <div class="note err" id="gateNote" hidden></div>
+    <button class="btn primary" type="submit">Open</button>
+  </form>
+</section>
+
+<section class="wrap view" id="main" hidden>
+  <div class="card toolbar">
+    <div class="tb-group">
+      <span class="cap">Session</span>
+      <label class="radio"><input type="radio" name="ses" value="main" checked> Study</label>
+      <label class="radio"><input type="radio" name="ses" value="scored-test"> Test mode (<code>?scored=1</code>)</label>
+    </div>
+    <div class="tb-group">
+      <span class="cap">Data</span>
+      <button class="btn sm" type="button" id="loadServer">Load from server</button>
+      <label class="btn sm filebtn">Load export files… <input type="file" id="fileIn" accept=".json,application/json" multiple hidden></label>
+      <label class="check small"><input type="checkbox" id="autoRefresh"> <span>refresh every minute</span></label>
+    </div>
+    <p class="small muted" id="dataNote">No data loaded yet.</p>
+  </div>
+
+  <section id="secProgress" class="adm-sec">
+    <h2>Progress</h2>
+    <div class="card tablecard"><table class="adm" id="progressTable"></table></div>
+    <p class="small muted">Times count only while an item was open in a visible tab. Projected time left uses the annotator's own median per item type once
+      3 items of that type are done, otherwise the planned 3 min (doubt, check) and 5 min (revision) plus 2.5 min for a propagation step.</p>
+  </section>
+
+  <section id="secComplete" class="adm-sec">
+    <h2>Completeness</h2>
+    <div id="completeHost"></div>
+  </section>
+
+  <section id="secAdj" class="adm-sec">
+    <h2>Adjudication</h2>
+    <p class="muted small">Enabled per domain when both annotators have completed every scored item. Answers are shown as “Answer X” and “Answer Y” in a
+      random order per item, without annotator IDs. Questions on which the two agree are final and are not shown.</p>
+    <div id="adjDomains"></div>
+    <div id="adjWork" hidden></div>
+  </section>
+
+  <section id="secFiles" class="adm-sec">
+    <h2>Study files</h2>
+    <div id="filesHost" class="card pad"></div>
+    <div id="driveHost" class="card pad" hidden>
+      <h3>Exports on Google Drive</h3>
+      <p class="small muted">Paste a Drive folder link. Block and final exports are then written to <code>annotations/&lt;annotator_id&gt;.json</code> in it, and
+        <b>Save gold to Drive</b> writes <code>gold/&lt;domain&gt;.json</code>. Without a folder, exports are kept in the Google Sheet only.</p>
+      <div class="row"><input type="text" id="driveIn" placeholder="https://drive.google.com/drive/folders/…"><button class="btn sm" type="button" id="driveSave">Save folder</button></div>
+      <p class="small" id="driveNote"></p>
+    </div>
+  </section>
+</section>
+</main>
+<footer class="foot wrap">TRACE<span>·</span>Task C<span>·</span>Admin</footer>
+</body>
+</html>
