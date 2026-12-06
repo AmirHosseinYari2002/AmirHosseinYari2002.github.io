@@ -1,58 +1,102 @@
-# Annotator guidelines
+# Before you start
 
-> **Placeholder.** The researcher replaces this file (`data/guidelines.md`) with the final guidelines. It is shown on the instructions page and in the Guidelines panel of every item.
+> **Placeholder.** The researcher replaces this file (`data/guidelines.md`). The part before the first `## doubt 1` heading is the short introduction shown once before the first item. Each section `## <type> <step> · <title>` is the guidance for one step: it opens by itself the first time the annotator reaches that step, and stays available from the **Guidance** button.
 
-## What you are doing
+You will read short excerpts of a model's reasoning about a problem. The reasoning is already cut into numbered **segments**; each segment is one reasoning operation. There are three kinds of item (doubt, check and revision), and each item is a short sequence of steps.
 
-You read short excerpts of a model's reasoning about a problem. The reasoning is already cut into numbered **segments**; each segment is one reasoning operation. For each excerpt you answer a fixed sequence of questions. Some text is revealed only after you answer the first questions, and your earlier answers are then locked: answer from what you can see at that moment.
+- **Guidance comes when you need it.** The first time you reach a step, a short explanation of that step opens. After that, the **Guidance** button above the questions shows it again, and **Guidelines** at the top shows all of them.
+- **Some text appears only after you answer.** Once you move to the next step, your earlier answers are locked: answer from what you can see at that moment.
+- **Your work is saved after every click.** You can close the browser and continue later with your access code.
+- Use **Flag** and the comment box when something is wrong with an item (a broken segment, a claim that makes no sense, missing context).
+- If you made a slip on the item you just finished, use **Reopen previous item**. Reopening is recorded.
+- **Do not use any AI assistant** (chatbots, AI writing or coding assistants, AI search) at any point. Every decision must be your own.
 
-**Do not use any AI assistant** (chatbots, AI writing or coding assistants, AI search) at any point. Every decision must be your own.
+The first items are practice items: after each one you see the expected answers.
 
-## The three kinds of item
+## doubt 1 · Is it a doubt, and about what?
 
-### Doubt items
+The **highlighted** segment (amber) was found to voice a doubt. The reasoning that follows it is not shown yet.
 
-The highlighted segment was found to voice a doubt.
+**Does it voice a doubt about earlier content?** Answer *yes* if it questions something the reasoning stated before: a value, a step or a claim.
 
-- A **doubt about earlier content** questions something the reasoning stated before: a value, a step or a claim (*"Wait, is x = 4 really a root?"*). A plain intention to continue (*"Let me now compute the sum"*) is not a doubt.
-- The **doubted content** is the one earlier segment the doubt is about. Click a single segment; if several seem involved, choose the one that states the doubted content most directly (and say why in the comment if it matters).
-- After you answer, the reasoning that follows is shown. Decide how it **responds** to the doubt:
-  - **check**: it verifies the doubted content (recomputes, substitutes, compares);
-  - **revision**: it changes the doubted content without checking it first;
-  - **abandon**: it drops the approach;
-  - **none**: it proceeds as if the doubt had not been raised;
-  - **cannot determine**: the text does not let you decide.
+- Doubt: *"Wait, is $x = 4$ really a root?"*, *"Hmm, I'm not sure the sign is right."*
+- Not a doubt: a plain intention to continue (*"Let me now compute the sum"*), or a doubt about something that was never stated.
 
-### Check items
+**Which segment is doubted?** Click the **one** earlier segment that states the doubted content. If several seem involved, choose the one that states it most directly, and say why in the comment if it matters. Clicking another segment replaces your choice.
 
-The model is about to check some earlier content (the **target**, highlighted). You first judge, **before seeing the check**, whether the reasoning so far gives a reason to check it:
+## doubt 2 · How is the doubt answered?
+
+The reasoning that **follows** the doubt is now shown. Decide how it responds to the doubt:
+
+- **check**: it verifies the doubted content (recomputes, substitutes, compares): *"$4^2 - 5\cdot 4 + 6 = 2$, not 0."*
+- **revision**: it changes the doubted content without checking it first: *"Actually the roots are 2 and 3."*
+- **abandon**: it drops the approach: *"Let me try factoring instead."*
+- **none**: it carries on as if the doubt had not been raised.
+- **cannot determine**: the text shown does not let you decide.
+
+For *check*, *revision* and *abandon*, click the **one** following segment that makes up the response (the segment where it happens most clearly).
+
+## doubt 3 · Is the check real, and is it new?
+
+The response is a check. Two questions:
+
+- **Substantive**: does the check actually perform a verification and reach a conclusion (*"$16 - 20 + 6 = 2$, not 0"*), rather than only announce one (*"Let me verify this… yes, that's right."*)?
+- **Redundant**: does it repeat an earlier check of the same content, with nothing bearing on that content changed in between? Look back at the reasoning before the doubt.
+
+## check 1 · Why check here?
+
+The **target** (blue) is earlier content; the **check episode** (amber) is the part of the reasoning where the model checks something. Both are shown, with the reasoning that leads up to them.
+
+Find the reason, in the reasoning **before** the check, for checking the target at this point. Select every reason that applies:
 
 - **voiced doubt**: a doubt about the target was expressed;
 - **conflicting value**: two results disagree;
 - **recent correction**: the target was just corrected;
 - **risky step**: the step is error-prone, e.g. a long calculation or an unverified assumption;
-- **none**: no reason to check (excludes the others).
+- **none**: nothing in the reasoning gives a reason to check (this excludes the others).
 
-Then the check episode (the segments that carry out the check) is shown and you judge whether it really assesses the target, and whether it is **substantive** and **redundant** (below).
+Judge the reason the reasoning gives, not whether the check turned out to be useful.
 
-### Revision items
+## check 2 · Does the episode check the target?
 
-The highlighted segment was found to revise something. Two statements were extracted from the reasoning: the **prior claim** that the model rejects and the **revised claim** that it asserts. You judge whether they are faithful to the text, how they are related, and whether each is true. For some items you then judge which later segments depend on the revised content, and which value they use.
+- **Does the episode assess the target?** *Yes* if the highlighted episode really tests the target content (recomputes it, substitutes it, compares it with something). *No* if it checks something else or does not check at all; the item then ends.
+- **Substantive**: does the check actually perform a verification and reach a conclusion, rather than only announce one? *"$9 - 15 + 6 = 0$ ✓"* is substantive; *"Looks right."* is not.
 
-## Definitions used in the questions
+## check 3 · Is it a repeat?
 
-- **Substantive**: the check performs a verification and reaches a conclusion (*"16 − 20 + 6 = 2, not 0"*), rather than only announcing one (*"Let me verify this… yes, that's right."*).
-- **Redundant**: the check repeats an earlier check of the same content, with nothing bearing on that content changed in between.
-- **Revision**: a segment that replaces, retracts or qualifies something the model had adopted earlier.
-- **Faithful**: the extracted claim states what the reasoning asserted, without adding, dropping or changing content that matters.
-- **Contradict**: both claims cannot be true. **Not contradict**: both can be true, e.g. a refinement. **Hedge or unrelated**: the revised claim only hedges or changes the subject.
-- **True for this problem**: correct given the problem statement. At this step you may check each claim with any resource: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages, but **no AI assistant or chatbot**. Take the time you need; choose *cannot determine* only if you really cannot decide.
-- **Depends on the answer**: a later segment depends on the question if its content would be different under the other value. For each such segment, say whether it uses the **revised** value, the **prior** value, or whether this is **unclear**.
+The full earlier reasoning is now shown, with any **earlier checks** of the same content in violet (also listed below the trace).
 
-## Working through an item
+**Redundant**: does this episode repeat an earlier check of the same content, with nothing bearing on that content changed in between? If the content was changed, or new information appeared since the earlier check, it is not redundant.
 
-1. Read the problem and the reasoning shown. Older reasoning may be collapsed behind *Show earlier reasoning*; open it whenever you need it.
-2. Answer the questions of the current step. Where a question asks you to click a segment, click exactly one. Number keys choose options; **Enter** moves to the next step.
-3. Use **Flag** and the comment box when something is wrong with an item (a broken segment, a claim that makes no sense, a missing context).
-4. Your answers are saved automatically after every click. You can close the browser and continue later.
-5. If you made a slip on the item you just finished, use **Reopen previous item** once. Reopening is recorded.
+## revision 1 · Is it a revision?
+
+The **highlighted** segment was found to revise something. Does it **replace, retract or qualify** something the model had adopted earlier?
+
+- Revision: *"No wait, the roots are 2 and 3, not 1 and 6."*, *"Actually this only holds for $x > 0$."*
+- Not a revision: a new step that keeps everything adopted so far, or a repetition of the same value.
+
+## revision 2 · Are the extracted claims right?
+
+Two statements were extracted from the reasoning: the **prior claim** that the model rejects and the **revised claim** that it asserts.
+
+- **Faithful**: the claim states what the reasoning asserted, without adding, dropping or changing content that matters. The prior claim is compared with the reasoning *before* the highlighted segment; the revised claim with the highlighted segment.
+- **Relation**:
+  - **contradict**: both cannot be true (*roots are 1 and 6* vs *roots are 2 and 3*);
+  - **not contradict**: both can be true, e.g. a refinement (*$x$ is positive* vs *$x = 3$*);
+  - **hedge or unrelated**: the revised claim only hedges (*"maybe it's 3"*) or changes the subject.
+
+## revision 3 · Is each claim true?
+
+Decide whether each claim is **true for this problem**, i.e. correct given the problem statement.
+
+The gold answer and the reference solution are now shown. You may refer to anything: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages. But **make each decision according to your own knowledge**: a resource can help you, it does not decide for you. Do not use any AI assistant or chatbot.
+
+Take the time you need. Choose *cannot determine* only if you really cannot decide.
+
+## revision 4 · What depends on the revision?
+
+The box names the **question on which the two claims differ**, with its value under each claim, and the later reasoning is shown.
+
+- **Is this the question on which the claims differ?** *No* if the question is wrong or misleading.
+- **Tick every later segment whose content depends on the answer to this question**, i.e. whose content would be different under the other value. Tick *None depend on it* if none does.
+- For each ticked segment, say which value it uses: the **revised** value, the **prior** value, or **unclear**.

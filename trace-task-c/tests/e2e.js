@@ -41,9 +41,13 @@ async function page(browser, base) {
   return p;
 }
 const field = (p, f) => p.locator('#qpanel .stage:not(.locked) .q[data-field="' + f + '"]');
-async function opt(p, f, v) { await field(p, f).locator('button.opt[data-v="' + v + '"]').click(); }
-async function seg(p, idx) { await p.locator('#trace .sg.pick[data-idx="' + idx + '"]').click(); }
-async function nextStep(p) { await p.locator('#nextBtn:not([disabled])').click(); }
+// The step guidance opens by itself the first time a step is reached; dismiss it before interacting.
+async function guideAway(p) {
+  if (await p.locator('#stepGuide[open]').count()) { await p.click('#sgOk'); await p.waitForSelector('#stepGuide:not([open])', { state: 'attached' }); }
+}
+async function opt(p, f, v) { await guideAway(p); await field(p, f).locator('button.opt[data-v="' + v + '"]').click(); }
+async function seg(p, idx) { await guideAway(p); await p.locator('#trace .sg.pick[data-idx="' + idx + '"]').click(); }
+async function nextStep(p) { await guideAway(p); await p.locator('#nextBtn:not([disabled])').click(); }
 async function type(p) { return (await p.textContent('#ibType')).split(' ')[0].toLowerCase(); }
 async function login(p, base, code, q) {
   await p.goto(base + 'index.html' + (q || ''));
@@ -61,6 +65,16 @@ async function answerKey(p, t) {
     let s = await html();
     assert.ok(!s.includes('16 - 20 + 6') && !s.includes('quadratic formula') && !s.includes('(x - 2)(x - 3)'), 'D1 stage 1 shows context_after');
     ok('doubt item: segments 5–8 are not in the page at stage 1 (acceptance 3)');
+    assert.strictEqual(await p.locator('#stepGuide[open]').count(), 1, 'step guidance does not open on the first item');
+    assert.ok((await p.textContent('#sgTitle')).startsWith('Doubt item · Step 1'));
+    assert.ok((await p.textContent('#sgBody')).includes('voice a doubt'));
+    assert.ok(!(await p.textContent('#guideHost')).includes('Substantive'), 'the start page still holds every step');
+    await p.keyboard.press('Escape');
+    assert.strictEqual(await p.locator('#stepGuide[open]').count(), 0);
+    await p.click('#guideBtn');
+    assert.ok((await p.textContent('#sgTitle')).startsWith('Doubt item · Step 1'));
+    await guideAway(p);
+    ok('step guidance opens once at the first doubt item, closes with Esc, and the Guidance button opens it again');
     assert.strictEqual(await p.locator('#ibTime, .ib-time').count(), 0, 'item timer is shown');
     assert.strictEqual(await p.locator('button.approach').count(), 0, 'approach option is shown');
     await opt(p, 'is_doubt', 'yes');
@@ -71,6 +85,7 @@ async function answerKey(p, t) {
     ok('no timer, no "approach as a whole"; a second click replaces the selected segment');
     await p.keyboard.press('Enter');
     await p.waitForSelector('.q[data-field="response_type"]');
+    assert.ok((await p.textContent('#sgTitle')).startsWith('Doubt item · Step 2'), 'step 2 guidance not shown');
     assert.ok((await html()).includes('16 - 20 + 6'));
     await opt(p, 'response_type', 'check');
     await seg(p, 5);
@@ -80,13 +95,15 @@ async function answerKey(p, t) {
     await nextStep(p);
   } else if (t === 'check') {
     let s = await html();
-    assert.ok(!s.includes('16 - 20 + 6'), 'K1 stage 1 shows the check episode');
-    assert.ok(s.includes('The model is about to check the highlighted content.'));
+    assert.ok(s.includes('16 - 20 + 6'), 'K1 stage 1 hides the check episode');
     assert.strictEqual(await p.locator('#trace .sg.target[data-idx="3"]').count(), 1);
-    ok('check item: segment 5 is not in the page at stage 1, target highlighted (acceptance 2)');
+    assert.strictEqual(await p.locator('#trace .sg.anchor[data-idx="5"]').count(), 1);
+    assert.ok((await p.textContent('#sgTitle')).startsWith('Check item · Step 1'));
+    ok('check item: prefix and check episode shown together at stage 1, target and episode highlighted (acceptance 2, as changed)');
     await opt(p, 'justified_reasons', 'voiced_doubt');
     await nextStep(p);
     assert.ok((await html()).includes('16 - 20 + 6'));
+    await guideAway(p);
     await p.keyboard.press('1'); // is_check = yes (keyboard)
     await p.keyboard.press('1'); // substantive = yes
     await p.keyboard.press('Enter');
@@ -107,11 +124,13 @@ async function answerKey(p, t) {
     assert.ok((await html()).includes('{2, 3}'), 'gold not shown at stage 3');
     assert.strictEqual(await p.locator('#countdown, .countdown, #limitPrompt').count(), 0, 'truth countdown is shown');
     assert.ok((await html()).includes('textbooks'));
+    assert.ok((await html()).includes('according to your own knowledge'));
     assert.ok((await html()).includes('do not use any AI assistant'.replace('do', 'Do')));
     await opt(p, 'truth_prior', 'false');
     await opt(p, 'truth_revised', 'true');
     await nextStep(p);
     assert.ok(!(await html()).includes('{2, 3}'), 'gold still shown at stage 4');
+    await guideAway(p);
     const cb = p.locator('#trace .sg.later[data-idx="7"] input[type=checkbox]');
     assert.strictEqual(await cb.count(), 1);
     assert.strictEqual(await p.locator('#trace .uv').count(), 0);

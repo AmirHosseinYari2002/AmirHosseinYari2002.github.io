@@ -228,7 +228,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--sage); outl
 /* question panel */
 .qhead { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 10px; }
 .qstep { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--green); }
-.qtype { font-size: 13px; color: var(--muted); }
+.qtype { font-size: 13px; color: var(--muted); margin-left: auto; }
+.qhead { gap: 10px; }
+.qguide { background: none; border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.qguide:hover { background: var(--mint); }
+/* step guidance dialog */
+dialog.stepguide { width: min(640px, 92vw); max-height: 86vh; padding: 26px 30px 20px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--bg); color: var(--ink); box-shadow: 0 30px 80px rgba(30, 50, 40, .25); display: none; flex-direction: column; }
+dialog.stepguide[open] { display: flex; }
+dialog.stepguide::backdrop { background: rgba(20, 35, 28, .35); }
+.sg-title { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+.sg-body { overflow: auto; font-size: 15.5px; line-height: 1.7; }
+.sg-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 8px; }
+.drawer-body .gcur { border: 1px solid var(--line-2); background: var(--mint); border-radius: 10px; padding: 4px 18px 6px; margin: 0 0 26px; }
+.drawer-body .gcur .cap { margin: 12px 0 0; }
+.md h3.gstep { font-size: 19px; }
 .stage { margin: 0 0 6px; }
 .stage.locked { opacity: .62; border-bottom: 1px dashed var(--line-2); padding-bottom: 6px; margin-bottom: 12px; }
 .stage-h { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
