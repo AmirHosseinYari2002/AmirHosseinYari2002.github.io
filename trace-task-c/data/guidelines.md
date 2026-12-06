@@ -14,8 +14,8 @@ You read short excerpts of a model's reasoning about a problem. The reasoning is
 
 The highlighted segment was found to voice a doubt.
 
-- A **doubt about earlier content** questions something the reasoning stated before: a value, a step, a claim, or the approach as a whole (*"Wait, is x = 4 really a root?"*). A plain intention to continue (*"Let me now compute the sum"*) is not a doubt.
-- The **doubted content** is the earlier segment or segments the doubt is about. Choose *the approach as a whole* when the doubt is about the method rather than a particular step.
+- A **doubt about earlier content** questions something the reasoning stated before: a value, a step or a claim (*"Wait, is x = 4 really a root?"*). A plain intention to continue (*"Let me now compute the sum"*) is not a doubt.
+- The **doubted content** is the one earlier segment the doubt is about. Click a single segment; if several seem involved, choose the one that states the doubted content most directly (and say why in the comment if it matters).
 - After you answer, the reasoning that follows is shown. Decide how it **responds** to the doubt:
   - **check**: it verifies the doubted content (recomputes, substitutes, compares);
   - **revision**: it changes the doubted content without checking it first;
@@ -33,7 +33,7 @@ The model is about to check some earlier content (the **target**, highlighted). 
 - **risky step**: the step is error-prone, e.g. a long calculation or an unverified assumption;
 - **none**: no reason to check (excludes the others).
 
-Then the check episode is shown and you judge whether it really assesses the target, and whether it is **substantive** and **redundant** (below).
+Then the check episode (the segments that carry out the check) is shown and you judge whether it really assesses the target, and whether it is **substantive** and **redundant** (below).
 
 ### Revision items
 
@@ -46,13 +46,13 @@ The highlighted segment was found to revise something. Two statements were extra
 - **Revision**: a segment that replaces, retracts or qualifies something the model had adopted earlier.
 - **Faithful**: the extracted claim states what the reasoning asserted, without adding, dropping or changing content that matters.
 - **Contradict**: both claims cannot be true. **Not contradict**: both can be true, e.g. a refinement. **Hedge or unrelated**: the revised claim only hedges or changes the subject.
-- **True for this problem**: correct given the problem statement. At this step you may use the gold answer, the reference solution, a calculator, Python and textbooks, but **no AI assistant**. A soft time limit is shown; if you cannot decide in time, choose *cannot determine*.
+- **True for this problem**: correct given the problem statement. At this step you may check each claim with any resource: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages, but **no AI assistant or chatbot**. Take the time you need; choose *cannot determine* only if you really cannot decide.
 - **Depends on the answer**: a later segment depends on the question if its content would be different under the other value. For each such segment, say whether it uses the **revised** value, the **prior** value, or whether this is **unclear**.
 
 ## Working through an item
 
 1. Read the problem and the reasoning shown. Older reasoning may be collapsed behind *Show earlier reasoning*; open it whenever you need it.
-2. Answer the questions of the current step. Number keys choose options; **Enter** moves to the next step.
+2. Answer the questions of the current step. Where a question asks you to click a segment, click exactly one. Number keys choose options; **Enter** moves to the next step.
 3. Use **Flag** and the comment box when something is wrong with an item (a broken segment, a claim that makes no sense, a missing context).
 4. Your answers are saved automatically after every click. You can close the browser and continue later.
 5. If you made a slip on the item you just finished, use **Reopen previous item** once. Reopening is recorded.
