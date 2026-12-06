@@ -24,6 +24,8 @@ function serve() {
       const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
       if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { rsp.writeHead(404); rsp.end(); return; }
       rsp.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' });
+      // local-only mode: never call the real backend from a test
+      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''")); return; }
       fs.createReadStream(p).pipe(rsp);
     }).listen(0, () => res(srv));
   });
@@ -59,8 +61,14 @@ async function answerKey(p, t) {
     let s = await html();
     assert.ok(!s.includes('16 - 20 + 6') && !s.includes('quadratic formula') && !s.includes('(x - 2)(x - 3)'), 'D1 stage 1 shows context_after');
     ok('doubt item: segments 5–8 are not in the page at stage 1 (acceptance 3)');
+    assert.strictEqual(await p.locator('#ibTime, .ib-time').count(), 0, 'item timer is shown');
+    assert.strictEqual(await p.locator('button.approach').count(), 0, 'approach option is shown');
     await opt(p, 'is_doubt', 'yes');
+    await seg(p, 2);
     await seg(p, 3);
+    assert.strictEqual(await p.locator('#trace .sg.sel').count(), 1, 'more than one doubted segment selected');
+    assert.strictEqual(await p.locator('#trace .sg.sel[data-idx="3"]').count(), 1);
+    ok('no timer, no "approach as a whole"; a second click replaces the selected segment');
     await p.keyboard.press('Enter');
     await p.waitForSelector('.q[data-field="response_type"]');
     assert.ok((await html()).includes('16 - 20 + 6'));
@@ -97,6 +105,8 @@ async function answerKey(p, t) {
     await opt(p, 'relation', 'contradict');
     await nextStep(p);
     assert.ok((await html()).includes('{2, 3}'), 'gold not shown at stage 3');
+    assert.strictEqual(await p.locator('#countdown, .countdown, #limitPrompt').count(), 0, 'truth countdown is shown');
+    assert.ok((await html()).includes('textbooks'));
     assert.ok((await html()).includes('do not use any AI assistant'.replace('do', 'Do')));
     await opt(p, 'truth_prior', 'false');
     await opt(p, 'truth_revised', 'true');
@@ -138,6 +148,14 @@ async function answerKey(p, t) {
     await p.click('#feedbackGo');
   }
   ok('DEMO1 completes the three practice items; feedback matches the practice key');
+  const typeset = await p.evaluate(() => {
+    const d = document.createElement('div');
+    d.textContent = 'Inline $x^2 - 5x + 6$, \\(\\frac{a}{b}\\) and display \\[\\sqrt{2}\\] but plain x^2 stays.';
+    document.body.appendChild(d); window.TaskUI.math(d);
+    return { katex: d.querySelectorAll('.katex').length, text: d.textContent.includes('plain x^2 stays') };
+  });
+  assert.deepStrictEqual(typeset, { katex: 3, text: true });
+  ok('LaTeX in $…$, \\(…\\) and \\[…\\] is typeset by KaTeX; plain text is left as it is');
   await p.waitForSelector('#v-finish:not([hidden])');
   const file = path.join(OUT, 'DEMO1.json');
   await (await dl).saveAs(file);

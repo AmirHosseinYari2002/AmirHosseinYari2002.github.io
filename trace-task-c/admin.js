@@ -418,8 +418,6 @@
       it.anchor.forEach(function (s) { frag.appendChild(seg(s, ['anchor'], null, 'doubt')); });
       frag.appendChild(h('p.sep', 'Following reasoning'));
       it.context_after.forEach(function (s) { frag.appendChild(seg(s, ['aft'], 'response_segments')); });
-      const ap = ['x', 'y'].filter(function (k) { const v = p[k] && p[k].target_segments; return v && v[0] === 'approach'; });
-      if (ap.length) frag.appendChild(h('p.small', 'Answer ' + ap.join(' and ').toUpperCase() + ': the approach as a whole is doubted.'));
     }
     if (it.type === 'check') {
       const tgt = it.target[0] === 'approach' ? [] : it.target, earlier = [].concat.apply([], it.earlier_checks);
@@ -452,6 +450,11 @@
     return frag;
   }
   function toggleDraft(f, idx) {
+    if (C.SINGLE.indexOf(f) >= 0) {
+      ADJ.draft[f] = Array.isArray(ADJ.draft[f]) && ADJ.draft[f][0] === idx ? [] : [idx];
+      renderAdj();
+      return;
+    }
     let arr = Array.isArray(ADJ.draft[f]) ? ADJ.draft[f].filter(function (x) { return x !== 'approach'; }) : [];
     const i = arr.indexOf(idx);
     if (i >= 0) arr.splice(i, 1); else arr.push(idx);
@@ -503,7 +506,6 @@
           if (!on && !Array.isArray(ADJ.draft[field])) ADJ.draft[field] = [];
           renderAdj();
         } }, on ? 'Stop editing on the trace' : 'Edit the selection on the trace'),
-        base === 'target_segments' ? h('button.chip' + (Array.isArray(draft) && draft[0] === 'approach' ? '.on' : ''), { type: 'button', onclick: function () { set(['approach']); } }, D.Q.doubt.target_segments.approach) : null,
         base === 'dependent_segments' ? h('button.chip' + (Array.isArray(draft) && !draft.length ? '.on' : ''), { type: 'button', onclick: function () { ADJ.editField = null; set([]); } }, D.Q.revision.dependent_segments.none) : null));
     }
     const note = h('input', { type: 'text', placeholder: 'Note (optional)' });

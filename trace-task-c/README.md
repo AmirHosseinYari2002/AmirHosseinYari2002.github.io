@@ -48,11 +48,11 @@ replacing `data/items.json` is the only step needed to run the real study.
    block-number order; inside a block a shuffle seeded by the annotator's `seed` (so a resumed session keeps its order).
    A screen introduces the scored items after practice, and a mandatory screen introduces the revision task before the
    first revision item.
-5. A **break screen** after every block (items done, items left, time worked), then the **finish** screen, which
+5. A **break screen** after every block (items done, items left), then the **finish** screen, which
    writes the export and confirms it was saved.
 
-Item screen: header (annotator, domain, block and item counter, time on item, Guidelines, Flag); the problem (KaTeX:
-`$…$`, `$$…$$`; plain text also works); the trace as numbered segments (“Segment 4”) with greyed context, the anchor in
+Item screen: header (annotator, domain, block and item counter, Guidelines, Flag); the problem (KaTeX renders
+`$…$`, `\(…\)`, `$$…$$` and `\[…\]` as typeset formulas; plain text is shown as it is); the trace as numbered segments (“Segment 4”) with greyed context, the anchor in
 amber, the target / doubted content in blue, earlier checks in violet, the selected response in green, with a legend;
 the questions of the current step on the right. Earlier context longer than `context_collapse_chars` is collapsed
 behind *Show earlier reasoning* (logged as `opened_earlier_context`). Number keys choose options of the active question,
@@ -61,11 +61,13 @@ Enter moves to the next step. Every item has a comment box and the flag “Somet
 **Staged reveal is strict.** The page is rebuilt from the saved state on every change and contains only the text of the
 steps reached so far: in a doubt item the following reasoning is not in the page at step 1; in a check item the check
 episode is not in the page at step 1; in a revision item the gold answer and the reference solution are in the page
-only at step 3 (with the scratch notes and the soft countdown of `truth_cap_seconds`). Answers of completed steps are
+only at step 3 (with the scratch notes; no time limit is shown). Answers of completed steps are
 locked. Answering *no* to `is_doubt`, `is_check` or `is_revision` ends the item; fields that were not asked are `null`.
 Step 4 of a revision item appears whenever the item has a propagation block.
 
-Time counts only while the tab is visible (`seconds`, `stage_seconds`, `truth_seconds`, `truth_capped`). Answers are
+Annotators never see a timer or their work time. Time is still recorded, counting only while the tab is visible
+(`seconds`, `stage_seconds`, `truth_seconds`; `truth_capped` = the truth step took longer than `truth_cap_seconds`,
+which nobody is told), and shown on the admin page. Answers are
 saved after every click (browser, then server); closing the browser and signing in again resumes at the same item and
 step. **Reopen previous item** restarts the item just finished at step 1 with its answers filled in, and records
 `reopened: true`. **Download my answers** is always in the top bar.
@@ -129,8 +131,8 @@ block and at the end of the session (Google Sheet always; Drive folder `annotati
 * the admin page, *Progress → Download* (built from the Sheet at that moment), or the Drive folder;
 * the annotator's *Download my answers* button (fallback; in local-only mode the finish screen downloads it).
 
-`answers` holds every field of the item type, `null` for questions not shown; segment selections are arrays of `idx`
-(`["approach"]` for the approach as a whole); `use_value` maps idx strings to `revised` / `prior` / `unclear`. The platform
+`answers` holds every field of the item type, `null` for questions not shown; `target_segments` and `response_segments` hold exactly
+one idx (`[3]`), because the judge names one segment; `dependent_segments` may hold several; `use_value` maps idx strings to `revised` / `prior` / `unclear`. The platform
 does not derive verified/weak checks or revision outcomes; the analysis does.
 
 ```bash

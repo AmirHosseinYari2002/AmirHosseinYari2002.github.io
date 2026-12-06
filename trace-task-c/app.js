@@ -291,8 +291,8 @@
         h('p.eyebrow', 'Break'),
         h('h1.h1', 'Block ' + scr.prev.block_pos + ' of ' + scr.prev.block_count + ' is done.'),
         h('p.lede', scr.last ? 'That was the last block. Continue to save your answers and finish.' :
-          'Take a short break if you like. Your answers are saved; the timer is paused on this screen.'),
-        stats([['Items done', done], ['Items left', total - done], ['Time worked', C.fmtDuration(timeWorked())]]),
+          'Take a short break if you like. Your answers are saved.'),
+        stats([['Items done', done], ['Items left', total - done]]),
         exportLine(), h('div.row', go));
     } else if (scr.kind === 'scored-intro') {
       put(host, 
@@ -312,10 +312,9 @@
           h('li', h('b', 'Step 1. '), 'Decide whether the highlighted segment really is a revision.'),
           h('li', h('b', 'Step 2. '), 'Two extracted statements appear, the ', h('i', Q.prior_label.toLowerCase()), ' and the ', h('i', Q.revised_label.toLowerCase()),
             '. Judge whether each is faithful to the reasoning and how they are related.'),
-          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true. Only now the gold answer and the reference solution are shown. ' + Q.truth_rules +
-            ' A countdown of ' + Math.round(D.study.truth_cap_seconds / 60) + ' minutes is a soft limit.'),
+          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true. Only now the gold answer and the reference solution are shown. ' + Q.truth_rules),
           h('li', h('b', 'Step 4 (some items). '), 'Tick the later segments that depend on the question on which the claims differ, and say which value each uses.')),
-        stats([['Items done', done], ['Items left', total - done], ['Time worked', C.fmtDuration(timeWorked())]]),
+        stats([['Items done', done], ['Items left', total - done]]),
         h('div.row', go));
     }
     window.scrollTo(0, 0);
@@ -331,7 +330,6 @@
       'Your answers could not be written to the study storage yet (' + ex.error + '). They are kept in this browser; use “Download my answers” if this persists.');
   }
   function scoredDone() { return SEQ.filter(function (x) { return !x.practice && S.responses[x.item_id] && S.responses[x.item_id].completed; }).length; }
-  function timeWorked() { return Object.keys(S.responses).reduce(function (t, k) { return t + (Number(S.responses[k].seconds) || 0); }, 0); }
   function arrow() {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('class', 'arrow'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true');
@@ -349,7 +347,7 @@
     put(host, 
       h('p.eyebrow', 'Done'),
       h('h1.h1', 'Thank you. You have completed all items.'),
-      stats([['Items done', scoredDone()], ['Time worked', C.fmtDuration(timeWorked())]]),
+      stats([['Items done', scoredDone()]]),
       status,
       h('div.row', h('button.btn', { type: 'button', onclick: downloadMine }, 'Download my answers')));
     window.scrollTo(0, 0);
@@ -565,15 +563,13 @@
     el.addEventListener('keydown', function (ev) { if (ev.key === ' ') { ev.preventDefault(); fn(); } });
   }
   function resourcesBox(it, rec) {
-    const R = D.Q.revision, cap = D.study.truth_cap_seconds;
-    const left = cap - (Number(rec.stage_seconds['3']) || 0);
+    const R = D.Q.revision;
     const scratch = h('textarea#scratch', { rows: '4', placeholder: 'Private scratch notes (not part of your answers)' });
     scratch.value = rec._scratch || '';
     scratch.addEventListener('input', function () { rec._scratch = scratch.value; saveLocalSoon(); });
     return h('div.box.resources',
-      h('div.row.between', h('p.cap', 'Resources for this step'), h('span.countdown#countdown' + (left <= 0 ? '.over' : ''), C.fmtClock(Math.max(0, left)))),
+      h('p.cap', 'Resources for this step'),
       h('p.rules', R.truth_rules),
-      h('div.limit#limitPrompt', { hidden: left > 0 }, R.time_limit),
       h('div.res', h('p.cap', 'Gold answer'), U.mtext('div.gold', it.problem.gold_answer || '(not given)')),
       it.problem.reference_solution ? h('details.res', { open: true }, h('summary', 'Reference solution'), U.mtext('div.refsol', it.problem.reference_solution)) : null,
       h('label.res', h('p.cap', 'Scratch notes'), scratch));
@@ -632,7 +628,7 @@
     } else if (kd === 'segments') {
       const sel = Array.isArray(a[f]) ? a[f] : [];
       const where = f === 'target_segments' ? 'in the earlier reasoning (grey)' : 'in the following reasoning';
-      if (!locked) q.appendChild(h('p.hint', 'Click segments ' + where + ' to select or deselect them.'));
+      if (!locked) q.appendChild(h('p.hint', 'Click one segment ' + where + '. Clicking another segment replaces it.'));
       const chips = h('div.selchips');
       if (!sel.length) chips.appendChild(h('span.muted.small', 'Nothing selected yet.'));
       sel.forEach(function (x) {
@@ -640,11 +636,6 @@
           locked ? null : h('button.x', { type: 'button', 'aria-label': 'Remove', onclick: function () { toggleSeg(f, x); } }, '×')));
       });
       q.appendChild(chips);
-      if (f === 'target_segments') {
-        const on = sel.length === 1 && sel[0] === 'approach';
-        q.appendChild(h('button.opt.approach' + (on ? '.on' : ''), { type: 'button', disabled: locked, 'aria-pressed': on ? 'true' : 'false',
-          onclick: function () { setAnswer(f, on ? null : ['approach']); } }, h('span.ol', D.Q.doubt.target_segments.approach)));
-      }
     } else if (kd === 'later') {
       const v = a[f];
       const none = Array.isArray(v) && v.length === 0;
@@ -704,9 +695,13 @@
   }
   function toggleSeg(f, idx) {
     const c = cur(), a = c.rec.answers;
-    let arr = Array.isArray(a[f]) ? a[f].filter(function (x) { return x !== 'approach'; }) : [];
-    if (idx === 'approach') arr = [];
-    else {
+    // target and response: exactly one segment, as the judge gives one; a new click replaces the selection
+    if (C.SINGLE.indexOf(f) >= 0) {
+      setAnswer(f, Array.isArray(a[f]) && a[f].length === 1 && a[f][0] === idx ? null : [idx]);
+      return;
+    }
+    let arr = Array.isArray(a[f]) ? a[f].slice() : [];
+    {
       const i = arr.indexOf(idx);
       if (i >= 0) arr.splice(i, 1); else arr.push(idx);
       arr.sort(function (x, y) { return x - y; });
@@ -810,19 +805,8 @@
     }
     if (Date.now() - lastRemoteTick > 60000) { lastRemoteTick = Date.now(); dirty[S.cur] = 1; dirty._state = 1; queueSave(500); }
   }
-  function tickDisplay() {
-    const rec = S && S.cur && S.responses[S.cur];
-    if (!rec) return;
-    $('ibTime').textContent = C.fmtClock(rec.seconds);
-    const cd = $('countdown');
-    if (cd && (rec._stage || 1) === 3) {
-      const left = D.study.truth_cap_seconds - (Number(rec.stage_seconds['3']) || 0);
-      cd.textContent = C.fmtClock(Math.max(0, left));
-      cd.classList.toggle('over', left <= 0);
-      const lp = $('limitPrompt');
-      if (lp && left <= 0) lp.hidden = false;
-    }
-  }
+  // Time is recorded (seconds, stage_seconds, truth_seconds) for the admin page but never shown to the annotator.
+  function tickDisplay() { /* intentionally empty */ }
 
   /* =========================================================== keyboard */
   function activeKeyField(it, rec) {

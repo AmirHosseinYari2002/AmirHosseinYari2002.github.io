@@ -31,12 +31,13 @@
     });
   }
 
-  // Mathematics: inline $...$ and display $$...$$ with the bundled KaTeX. Plain text is left as it is.
+  // Mathematics: $...$, \\(...\\) inline and $$...$$, \\[...\\] display, rendered with the bundled KaTeX. Plain text is left as it is.
   function math(el) {
     if (!el || typeof window.renderMathInElement !== 'function') return el;
     try {
       window.renderMathInElement(el, {
-        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '\\[', right: '\\]', display: true },
+          { left: '\\(', right: '\\)', display: false }, { left: '$', right: '$', display: false }],
         throwOnError: false, ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'option', 'input']
       });
     } catch (e) { /* keep the plain text */ }

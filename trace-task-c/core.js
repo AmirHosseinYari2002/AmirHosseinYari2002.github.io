@@ -42,6 +42,8 @@
   };
   const kindOf = function (f) { return KIND[f] || 'choice'; };
   const NO_RESPONSE = ['none', 'cannot_determine'];
+  // Answered with exactly one segment, as the LLM judge names one segment.
+  const SINGLE = ['target_segments', 'response_segments'];
 
   // Keys that would un-blind an item. An items file that carries one of them is refused (Section 4, rule 2).
   const FORBIDDEN = ['model', 'model_name', 'trace_code', 'trace_id', 'correct', 'correctness', 'trace_correct', 'is_correct',
@@ -315,7 +317,7 @@
     switch (kindOf(field)) {
       case 'choice': return v !== null && v !== undefined && VALUES[field].indexOf(v) >= 0;
       case 'multi': return Array.isArray(v) && v.length > 0;
-      case 'segments': return Array.isArray(v) && v.length > 0;
+      case 'segments': return Array.isArray(v) && v.length === 1 && isInt(v[0]);
       case 'later': return Array.isArray(v); // [] is a valid answer only after "none depend on it" was ticked
       case 'usevalue': {
         const dep = a.dependent_segments || [];
@@ -398,7 +400,8 @@
         const kd = kindOf(f);
         if (kd === 'choice' && VALUES[f].indexOf(v) < 0) p.push(w + f + ' has invalid value ' + JSON.stringify(v));
         if (kd === 'multi' && !(Array.isArray(v) && v.every(function (x) { return VALUES[f].indexOf(x) >= 0; }))) p.push(w + f + ' has invalid values');
-        if ((kd === 'segments' || kd === 'later') && !(Array.isArray(v) && v.every(function (x) { return isInt(x) || x === 'approach'; }))) p.push(w + f + ' must be an array of idx');
+        if (kd === 'segments' && !(Array.isArray(v) && v.length === 1 && isInt(v[0]))) p.push(w + f + ' must be an array holding one idx');
+        if (kd === 'later' && !(Array.isArray(v) && v.every(isInt))) p.push(w + f + ' must be an array of idx');
         if (kd === 'usevalue' && !(isObj(v) && Object.keys(v).every(function (k) { return /^\d+$/.test(k) && VALUES.use_value.indexOf(v[k]) >= 0; }))) p.push(w + 'use_value must map idx strings to revised/prior/unclear');
       });
       if (it && r.completed) {
@@ -461,8 +464,7 @@
     if (kd === 'choice') return VALUES[f].indexOf(v) >= 0;
     if (kd === 'multi') return Array.isArray(v) && v.length > 0 && v.every(function (x) { return VALUES[f].indexOf(x) >= 0; }) && (v.indexOf('none') < 0 || v.length === 1);
     if (kd === 'segments') {
-      if (!Array.isArray(v) || !v.length) return false;
-      if (v.length === 1 && v[0] === 'approach') return f === 'target_segments';
+      if (!Array.isArray(v) || v.length !== 1) return false;
       const pool = (f === 'target_segments' ? item.context_before : item.context_after || []).map(function (s) { return s.idx; });
       return v.every(function (x) { return pool.indexOf(x) >= 0; });
     }
@@ -507,7 +509,7 @@
 
   return {
     PLATFORM_VERSION: PLATFORM_VERSION, TYPES: TYPES, DOMAINS: DOMAINS, FIELDS: FIELDS, STAGES: STAGES, VALUES: VALUES,
-    FORBIDDEN: FORBIDDEN, kindOf: kindOf, equalValues: equalValues, clone: clone, hashStr: hashStr, seededShuffle: seededShuffle,
+    FORBIDDEN: FORBIDDEN, SINGLE: SINGLE, kindOf: kindOf, equalValues: equalValues, clone: clone, hashStr: hashStr, seededShuffle: seededShuffle,
     validateItems: validateItems, buildSequence: buildSequence, blockWarnings: blockWarnings,
     applicable: applicable, stageOf: stageOf, stageNumbers: stageNumbers, stageShown: stageShown, nextStage: nextStage,
     stageCount: stageCount, answered: answered, stageComplete: stageComplete, normalizeAnswers: normalizeAnswers,
