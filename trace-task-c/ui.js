@@ -189,7 +189,35 @@
     } finally { if (t) clearTimeout(t); }
   }
 
+  // guidelines.md = an introduction, then one section per step: "## doubt 1 · Title" (type, step number, title).
+  const TYPE_TITLE = { doubt: 'Doubt item', check: 'Check item', revision: 'Revision item' };
+  function splitGuide(src) {
+    const lines = String(src || '').split('\n'), intro = [], steps = {}, order = [];
+    let curKey = null;
+    lines.forEach(function (ln) {
+      const m = /^##\s+(doubt|check|revision)\s+(\d+)\b\s*[·:\-–—]?\s*(.*)$/.exec(ln);
+      if (m) {
+        curKey = m[1] + '-' + m[2];
+        steps[curKey] = { type: m[1], stage: Number(m[2]), title: m[3].trim(), lines: [] };
+        order.push(curKey); return;
+      }
+      (curKey ? steps[curKey].lines : intro).push(ln);
+    });
+    const out = { introHtml: markdown(intro.join('\n')), steps: {}, allHtml: '' };
+    order.forEach(function (k) {
+      const s = steps[k];
+      s.label = TYPE_TITLE[s.type] + ' · Step ' + s.stage + (s.title ? ' — ' + s.title : '');
+      s.html = markdown(s.lines.join('\n'));
+      delete s.lines;
+      out.steps[k] = s;
+      const esc = s.label.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      out.allHtml += '<h3 class="gstep">' + esc + '</h3>' + s.html;
+    });
+    return out;
+  }
+
   window.TaskUI = {
+    splitGuide: splitGuide,
     h: h, math: math, mtext: mtext, markdown: markdown, sha256Hex: sha256Hex, fetchText: fetchText, fetchJson: fetchJson,
     loadItems: loadItems, fmtValue: fmtValue, optLabel: optLabel, optionsOf: optionsOf, qText: qText, download: download,
     toast: toast, api: api

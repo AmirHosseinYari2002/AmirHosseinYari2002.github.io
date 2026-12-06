@@ -50,10 +50,9 @@
     }
   },
   "check": {
-    "notice": "The model is about to check the highlighted content.",
     "notice_approach": "The model is about to check its approach as a whole.",
     "justified_reasons": {
-      "text": "Before seeing the check: does the reasoning so far give a reason to check the highlighted content? Select all that apply.",
+      "text": "Does the reasoning before the check give a reason to check the highlighted target at this point? Select all that apply.",
       "options": {
         "voiced_doubt": [
           "voiced doubt",
@@ -148,7 +147,7 @@
     },
     "prior_label": "Prior claim",
     "revised_label": "Revised claim",
-    "truth_rules": "Check each claim with any resource you like: the gold answer, the reference solution, your textbooks and notes, a calculator, Python, or web pages. Do not use any AI assistant or chatbot.",
+    "truth_rules": "You may refer to anything: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages. But make each decision according to your own knowledge. Do not use any AI assistant or chatbot.",
     "propagation_title": "Question on which the claims differ",
     "value_prior_label": "Value under the prior claim",
     "value_revised_label": "Value under the revised claim"

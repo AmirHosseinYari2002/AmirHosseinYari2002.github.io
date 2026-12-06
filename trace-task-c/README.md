@@ -18,7 +18,7 @@ replacing `data/items.json` is the only step needed to run the real study.
 | `data/items.json` | The items (now: `demo_items.json`) |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
-| `data/guidelines.md` | Guidelines shown on the instructions page and in the Guidelines panel (placeholder) |
+| `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
 | `data/practice_key.json` | Expected answers and feedback of the practice items (the only answer file the site loads) |
 | `lib/` | KaTeX 0.16 and the fonts, bundled: the site makes no external request except to the backend |
 | `backend/Code.gs`, `backend/Assignments.gs` | Google Apps Script backend (Google Sheet), as for Task A/B |
@@ -40,8 +40,12 @@ replacing `data/items.json` is the only step needed to run the real study.
 ## What the annotator sees
 
 1. **Access code** (no account, no e-mail). The code maps to an annotator ID and a domain.
-2. **Instructions** (`guidelines.md`), then a consent tick (“without any AI assistant”). The guidelines stay available
-   on every item from the **Guidelines** button (side panel; the item keeps its state).
+2. **A short introduction** (the part of `guidelines.md` before the first step section), then a consent tick
+   (“without any AI assistant”). There is no long guideline up front: **the guidance of each step opens by itself the
+   first time the annotator reaches that step** (e.g. *Doubt item · Step 2*), in a dialog closed with *Got it* or Esc.
+   It opens once per step for each annotator (recorded in the session state, logged as `guide_shown`). Afterwards the
+   **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
+   top bar opens a side panel with the current step first, then the introduction and every step.
 3. **Practice**: the domain's practice items in the order doubt, check, revision. After each, the annotator's answers
    are shown next to the practice key with the feedback text. Practice answers are stored with `practice: true`.
 4. **Scored items**, block by block: blocks with doubt/check items first, then revision-only blocks, each group in
@@ -59,13 +63,16 @@ behind *Show earlier reasoning* (logged as `opened_earlier_context`). Number key
 Enter moves to the next step. Every item has a comment box and the flag “Something is wrong with this item”.
 
 **Staged reveal is strict.** The page is rebuilt from the saved state on every change and contains only the text of the
-steps reached so far: in a doubt item the following reasoning is not in the page at step 1; in a check item the check
-episode is not in the page at step 1; in a revision item the gold answer and the reference solution are in the page
+steps reached so far: in a doubt item the following reasoning is not in the page at step 1; in a check item the target
+and the check episode are shown together from step 1, and the annotator looks in the reasoning before the check for the
+reason to check (a change from Section 6.3 of the specification, which hid the episode at step 1; for a target
+`["approach"]` the episode still appears at step 2); in a revision item the gold answer and the reference solution are in the page
 only at step 3 (with the scratch notes; no time limit is shown). Answers of completed steps are
 locked. Answering *no* to `is_doubt`, `is_check` or `is_revision` ends the item; fields that were not asked are `null`.
 Step 4 of a revision item appears whenever the item has a propagation block.
 
 Annotators never see a timer or their work time. Time is still recorded, counting only while the tab is visible
+and not while the step guidance or the Guidelines panel is open
 (`seconds`, `stage_seconds`, `truth_seconds`; `truth_capped` = the truth step took longer than `truth_cap_seconds`,
 which nobody is told), and shown on the admin page. Answers are
 saved after every click (browser, then server); closing the browser and signing in again resumes at the same item and
@@ -98,8 +105,11 @@ answer is in `items.json` itself (the site only shows it at step 3); a determine
   also saved to `private/access_codes.csv` (git-ignored). `ID:DOMAIN:SEED:CODE` fixes a seed or a code. Paste
   `Assignments.gs` into the Apps Script project and deploy a new version. Codes are random 12-character strings
   (admin: 20); do not shorten them, the hashes are public.
-* **guidelines.md** — replace `data/guidelines.md` (headings, paragraphs, lists, block quotes, bold/italic, `code`,
-  links and `$…$` mathematics are rendered).
+* **guidelines.md** — replace `data/guidelines.md`. Everything before the first step heading is the introduction; each
+  step starts with a heading `## <type> <step> · <title>`, e.g. `## doubt 2 · How is the doubt answered?` (types `doubt`,
+  `check`, `revision`; steps as in the questions: doubt 1–3, check 1–3, revision 1–4). A step without a section simply
+  has no guidance dialog. Headings, paragraphs, lists, block quotes, bold/italic, `code`, links and `$…$` mathematics
+  are rendered.
 * **practice key** — `data/practice_key.json`, keyed by the practice items' `item_id` (all domains in one file): the
   expected value of each answer field, plus `feedback`.
 * **Question wording** — `data/questions.json`.

@@ -15,7 +15,7 @@
   const LOGIN_KEY = 'taskc:login:' + SESSION;
   const TYPE_NAME = { doubt: 'Doubt item', check: 'Check item', revision: 'Revision item' };
 
-  let D = null;          // loaded data: study, items, byId, sha256, assignments, Q, guidelinesHtml, key
+  let D = null;          // loaded data: study, items, byId, sha256, assignments, Q, guide (intro + step guidance), key
   let ME = null;         // {annotator_id, domain, seed, code}
   let S = null;          // session state (persisted)
   let SEQ = [], POS = {};
@@ -36,13 +36,11 @@
         fetch(FILES.practiceKey, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
       ]);
       D = res[0];
-      D.assignments = res[1]; D.Q = res[2]; D.guidelinesHtml = U.markdown(res[3]); D.key = res[4] || {};
+      D.assignments = res[1]; D.Q = res[2]; D.guide = U.splitGuide(res[3]); D.key = res[4] || {};
     } catch (e) {
       showError(e);
       return;
     }
-    $('guidePanelBody').innerHTML = D.guidelinesHtml;
-    U.math($('guidePanelBody'));
     if (CFG.contactEmail) document.querySelectorAll('.contact').forEach(function (el) { el.textContent = 'Questions? ' + CFG.contactEmail; });
     if (SESSION === 'scored-test') $('testBanner').hidden = false;
     if (!API) $('localBanner').hidden = false;
@@ -271,7 +269,7 @@
   function renderGuide() {
     show('guide');
     const host = $('guideHost');
-    if (!host.dataset.done) { host.innerHTML = D.guidelinesHtml; U.math(host); host.dataset.done = '1'; }
+    if (!host.dataset.done) { host.innerHTML = D.guide.introHtml; U.math(host); host.dataset.done = '1'; }
     const hasPractice = SEQ.some(function (x) { return x.practice; });
     $('guideNextLabel').textContent = hasPractice ? 'Continue to practice' : 'Continue to the items';
     $('guideMeta').textContent = 'Signed in as ' + ME.annotator_id + ' · domain: ' + ME.domain + ' · ' +
@@ -426,6 +424,36 @@
     qp.innerHTML = '';
     qp.appendChild(buildPanel(it, rec, st));
     U.math(qp);
+    const gk = it.type + '-' + st;
+    if (D.guide.steps[gk] && !S.seen['guide-' + gk] && !$('stepGuide').open) showStepGuide(gk, true);
+  }
+
+  /* ---------- step guidance: opens once, the first time a step is reached; then from the Guidance button */
+  function showStepGuide(gk, first) {
+    const g = D.guide.steps[gk], dlg = $('stepGuide');
+    if (!g) return;
+    if ($('guidePanel').hidden === false) toggleGuide(false);
+    $('sgTitle').textContent = g.label;
+    $('sgEyebrow').textContent = first ? 'New step' : 'Guidance';
+    const body = $('sgBody');
+    body.innerHTML = g.html;
+    U.math(body);
+    dlg.dataset.key = gk;
+    dlg.dataset.first = first ? '1' : '';
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    body.scrollTop = 0;
+    $('sgOk').focus();
+    logEvent(first ? 'guide_shown' : 'guide_reopened', S.cur, { step: gk });
+    if (first) { S.seen['guide-' + gk] = true; persist([]); } // shown once, however it is closed
+  }
+  function closeStepGuide() {
+    const dlg = $('stepGuide');
+    if (dlg.open) { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); }
+  }
+  function onStepGuideClosed() {
+    // leave focus on the page so number keys and Enter work as before
+    const ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#stepGuide, #guideBtn')) ae.blur();
   }
 
   /* ---------- trace */
@@ -496,14 +524,14 @@
       const approach = it.target.length === 1 && it.target[0] === 'approach';
       const tgt = approach ? [] : it.target;
       const earlier = st >= 3 ? [].concat.apply([], it.earlier_checks) : [];
-      frag.appendChild(legend([['target', 'target (content being checked)'], st >= 2 ? ['anchor', 'check episode'] : null,
+      frag.appendChild(legend([['target', 'target (content being checked)'], approach && st === 1 ? null : ['anchor', 'check episode'],
         st >= 3 && earlier.length ? ['earlier', 'earlier check of the same content'] : null]));
       frag.appendChild(contextBlock(it, rec, st, function (s) {
         const isT = tgt.indexOf(s.idx) >= 0, isE = earlier.indexOf(s.idx) >= 0;
         return segEl(s, ['ctx', isT ? 'target' : '', isE ? 'earlier' : ''], isT ? 'target' : isE ? 'earlier check' : '');
       }, tgt));
-      if (st === 1) frag.appendChild(h('div.notice', approach ? Q.check.notice_approach : Q.check.notice));
-      else it.anchor.forEach(function (s) { frag.appendChild(segEl(s, ['anchor'], 'check')); });
+      if (approach) frag.appendChild(h('div.notice', Q.check.notice_approach));
+      if (!approach || st >= 2) it.anchor.forEach(function (s) { frag.appendChild(segEl(s, ['anchor'], 'check')); });
       if (st >= 3) {
         frag.appendChild(h('div.box.earlierbox', h('p.cap', Q.check.earlier_checks_title),
           it.earlier_checks.length ? h('ul', it.earlier_checks.map(function (ep) {
@@ -580,7 +608,9 @@
     const a = rec.answers;
     const wrap = h('div.qwrap');
     const total = C.stageCount(it, a);
-    wrap.appendChild(h('div.qhead', h('span.qstep', 'Step ' + st + ' of ' + total), h('span.qtype', TYPE_NAME[it.type])));
+    const gk = it.type + '-' + st;
+    wrap.appendChild(h('div.qhead', h('span.qstep', 'Step ' + st + ' of ' + total), h('span.qtype', TYPE_NAME[it.type]),
+      D.guide.steps[gk] ? h('button.qguide#guideBtn', { type: 'button', title: 'Show the guidance for this step', onclick: function () { showStepGuide(gk, false); } }, 'Guidance') : null));
     C.stageNumbers(it.type).forEach(function (s) {
       if (s > st) return;
       if (s < st && !C.stageShown(it, s, a)) return;
@@ -794,6 +824,7 @@
   }
   function tick() {
     if (view !== 'item' || !S || !S.cur || document.visibilityState !== 'visible') return;
+    if ($('stepGuide').open || !$('guidePanel').hidden) return; // time spent reading guidance is not item time
     const rec = S.responses[S.cur];
     if (!rec) return;
     const st = String(rec._stage || 1);
@@ -827,6 +858,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const t = ev.target;
     const typing = t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'checkbox'));
+    if ($('stepGuide').open) return; // the dialog handles its own keys (Esc closes it)
     if (ev.key === 'Escape' && !$('guidePanel').hidden) { toggleGuide(false); return; }
     if (typing) return;
     if (view === 'item') {
@@ -855,6 +887,16 @@
   /* =========================================================== guidelines panel */
   function toggleGuide(open) {
     const p = $('guidePanel');
+    if (open) {
+      const c = view === 'item' && S && S.cur ? cur() : null;
+      const gk = c && c.rec ? c.it.type + '-' + (c.rec._stage || 1) : null;
+      const g = gk ? D.guide.steps[gk] : null;
+      const body = $('guidePanelBody');
+      body.innerHTML = (g ? '<div class="gcur"><p class="cap">This step</p><h3 class="gstep">' + g.label.replace(/&/g, '&amp;').replace(/</g, '&lt;') +
+        '</h3>' + g.html + '</div>' : '') + D.guide.introHtml + D.guide.allHtml;
+      U.math(body);
+      body.scrollTop = 0;
+    }
     p.hidden = !open;
     document.body.classList.toggle('drawer-open', !!open);
     if (open) $('guideClose').focus();
@@ -867,6 +909,8 @@
     $('guideNext').addEventListener('click', function () { S.instructions_done = true; logEvent('instructions_done'); persist([]); route(); });
     document.querySelectorAll('[data-guide]').forEach(function (b) { b.addEventListener('click', function () { toggleGuide(true); }); });
     $('guideClose').addEventListener('click', function () { toggleGuide(false); });
+    $('sgOk').addEventListener('click', closeStepGuide);
+    $('stepGuide').addEventListener('close', onStepGuideClosed);
     $('ibFlag').addEventListener('click', function () { const c = cur(); if (c.rec) setFlag(!c.rec.flag); });
     $('downloadBtn').addEventListener('click', function () { if (S) downloadMine(); });
     $('signOutBtn').addEventListener('click', async function () {

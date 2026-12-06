@@ -75,9 +75,9 @@
   <p class="muted small" id="guideMeta"></p>
   <div class="md card guidecard" id="guideHost"></div>
   <div class="consent">
-    <label class="check"><input type="checkbox" id="agree"> <span>I have read the guidelines and will make every decision myself, without any AI assistant.</span></label>
+    <label class="check"><input type="checkbox" id="agree"> <span>I have read this and will make every decision myself, without any AI assistant.</span></label>
     <button class="btn primary" type="button" id="guideNext" disabled><span id="guideNextLabel">Continue to practice</span> <svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></button>
-    <p class="muted small">The guidelines stay available from the <b>Guidelines</b> button on every item.</p>
+    <p class="muted small">Each step is explained the first time you reach it; the <b>Guidance</b> button shows it again.</p>
   </div>
 </section>
 
@@ -113,6 +113,14 @@
   <div class="drawer-bar"><span class="cap">Guidelines</span><button type="button" class="gd-close" id="guideClose">Close <kbd>Esc</kbd></button></div>
   <div class="drawer-body md" id="guidePanelBody"></div>
 </aside>
+
+<!-- Step guidance: opens by itself the first time a step is reached, then from the Guidance button -->
+<dialog class="stepguide" id="stepGuide" aria-labelledby="sgTitle">
+  <p class="eyebrow" id="sgEyebrow">New step</p>
+  <h2 class="sg-title" id="sgTitle"></h2>
+  <div class="md sg-body" id="sgBody"></div>
+  <div class="sg-foot"><span class="muted small">Shown again any time from <b>Guidance</b>.</span><button type="button" class="btn primary" id="sgOk">Got it</button></div>
+</dialog>
 
 <footer class="foot wrap">TRACE<span>·</span>Task C<span>·</span><span class="contact"></span></footer>
 </body>
