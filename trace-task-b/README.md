@@ -124,8 +124,31 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
   `null`). **Save to Drive:** paste the Drive folder link once (e.g. `Reasoning Behavior/TaskB`); the backend writes
   `<folder>/human_labels/taskB_human_labels.json` (one file, overwritten; earlier versions stay in Drive's version
   history). With *update the Drive file after every correction* checked, each saved correction or revert updates it.
-  The **Agreement** section has a *Data* switch: original submissions (default; report this as inter-annotator
-  reliability) or with your corrections.
+  The **Agreement** section has a *Data* switch: the corrected labels (default; the version used for the study) or the
+  original submissions (outdated, for reference only).
+* **Adjudication & gold labels:** a third person, the **adjudicator**, decides the final label of every segment where the
+  two annotators' corrected labels differ.
+  1. Type the adjudicator's email under *Adjudicators* and press **Save** (stored in Script Properties → `ADJUDICATORS`;
+     the two Task B annotators are refused).
+  2. Press **Prepare adjudication from the corrected labels**. The page sends, for every window both annotators
+     submitted, the agreed labels and the disputed segments (with the two proposed labels, unattributed). The backend
+     freezes this set in the `AdjItems` sheet. It can be prepared again only until the first decision is saved; later
+     corrections are reported but do not change the set.
+  3. Send the adjudicator https://amirhosseinyari2002.github.io/trace-task-b/adjudicate.html. They sign in with that
+     email and, per window, see the problem, the context, the agreed labels and the numbered disputed segments. For each
+     dispute they choose one of the five labels (the two proposed ones are marked; any label is allowed) and a reason, plus
+     an optional note. They never see who proposed which label, the annotators' flags or notes, or anything from the judges.
+     Every decision is a new row in the append-only `Adjudications` sheet; the latest per segment counts.
+  4. The section shows progress per adjudicator, how often they kept one of the annotators' labels, agreement between two
+     adjudicators (% and Cohen's κ / Krippendorff's α) if you add a second one, the gold label distribution and, once
+     judge files are loaded in **Agreement**, each judge against the gold labels (accuracy, macro-F1, κ, per-label F1).
+  **Gold file:** *Download gold labels* or **Save gold labels to Drive** (`<folder>/human_labels/taskB_gold_labels.json`,
+  overwritten, same folder as the human labels; with the checkbox on it is updated on every load / refresh when new
+  decisions arrive). Format `trace-task-b/gold-labels/v1`: per window `segment_ids`, `gold` (the final label per segment),
+  `source` (`agreed`, `adjudicated` or `pending`), `annotator_labels` (the corrected labels the set was built from) and
+  `adjudications` (dispute id, segment, candidates, label, reason, note, time). Top level: `adjudicator`, `n_gold`,
+  `n_agreed`, `n_adjudicated`, `n_pending`, `complete`. Use this file for all later analyses. *Download adjudication log*
+  saves the frozen set and every decision, including changed ones.
 
 ## Backend
 
@@ -135,6 +158,8 @@ then Deploy → Manage deployments → Edit (pencil) → Version: **New version*
 (backend version 6) is created automatically the first time the researcher page loads. Backend version 7 writes the
 human labels to Google Drive and needs the Drive permission: after pasting it, run `setup` once in the editor and accept
 the Drive permission, then deploy a new version. The account that owns the script needs edit access to the folder.
+Backend version 8 adds adjudication (the `AdjItems` and `Adjudications` sheets are created on first use); paste it and
+deploy a new version, no `setup` run needed.
 
 ## Agreement on the researcher page (live)
 
