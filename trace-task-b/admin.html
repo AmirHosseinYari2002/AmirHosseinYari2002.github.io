@@ -105,6 +105,17 @@
     <div id="rvInfo"></div>
     <div id="rvOut"></div>
 
+    <h2>Adjudication &amp; gold labels</h2>
+    <p class="muted small">A third person (the <b>adjudicator</b>) decides the final label of every segment where the two annotators' <b>corrected</b> labels differ; where they agree, that label is the gold label. <b>Prepare</b> freezes the current disagreements as the adjudication set (it can be prepared again only until the first decision is saved). The adjudicator signs in on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a> and sees the window, the agreed labels and, for each disputed segment, the two proposed labels without who proposed which; never the annotators' names, flags or notes, or anything from the judges. Every decision is kept (append-only); the latest one per segment counts. The gold file combines the agreed labels with the chosen adjudicator's decisions.</p>
+    <div class="agr-box rv-bar">
+      <div class="agr-row"><b class="small">Adjudicators:</b> <input id="adjList" placeholder="email of the third annotator (several: separate with commas)" style="min-width:340px"> <button type="button" class="btn sm" id="adjSetBtn">Save</button> <span class="muted small">Annotators of Task B cannot be adjudicators.</span></div>
+      <div class="agr-row"><button type="button" class="btn sm" id="adjPrep">Prepare adjudication from the corrected labels</button> <button type="button" class="link small" id="adjReload">Refresh status</button> <a class="small" href="adjudicate.html" target="_blank" rel="noopener">Open the adjudicator page ↗</a></div>
+      <div class="agr-row"><label class="small">Gold from adjudicator <select id="adjUse"></select></label> <button type="button" class="link small" id="goldDl" disabled>Download gold labels (JSON)</button> <button type="button" class="link small" id="adjLogDl" disabled>Download adjudication log (JSON)</button></div>
+      <div class="agr-row"><b class="small">Gold labels on Google Drive:</b> <button type="button" class="btn sm" id="goldSave" disabled>Save gold labels to Drive</button> <label class="small"><input type="checkbox" id="goldAuto" checked> update the Drive file when new decisions arrive (on load / refresh)</label></div>
+      <div class="small" id="goldInfo"></div>
+    </div>
+    <div id="adjOut"></div>
+
     <h2>Agreement</h2>
     <p class="muted small">Recomputed on every <b>Load progress</b> / refresh from the windows <b>both</b> annotators have submitted (drafts are not used), so the numbers grow window by window. Unit: one segment. 95% intervals: percentile bootstrap over windows (2,000 resamples, seed 20261115), because segments of one window are not independent. Primary statistic: Krippendorff's α (nominal); a segment flagged without a label is missing for that annotator.</p>
     <div class="agr-box">
@@ -112,7 +123,7 @@
       <div class="agr-row"><input type="file" id="refFiles" multiple accept=".json,.csv,text/csv,application/json"> <button type="button" class="link small" id="refForget">Forget loaded files</button></div>
       <div class="small" id="refInfo"></div>
       <div class="agr-row" id="agrJudges"></div>
-      <div class="agr-row"><b class="small">Data:</b> <label class="small"><input type="radio" name="agrData" value="orig" checked> annotators' original submissions (report this as inter-annotator reliability)</label> <label class="small"><input type="radio" name="agrData" value="corr"> with researcher corrections (your correction where one exists)</label></div>
+      <div class="agr-row"><b class="small">Data:</b> <label class="small"><input type="radio" name="agrData" value="corr" checked> corrected labels (the annotators' submissions with your corrections; the version used for the study)</label> <label class="small"><input type="radio" name="agrData" value="orig"> original submissions (outdated; for reference only)</label></div>
       <div class="agr-row"><button type="button" class="btn sm" id="agrRun">Recompute now</button> <button type="button" class="link small" id="agrDl" disabled>Download all metrics (JSON)</button></div>
     </div>
     <div class="note" id="agrStatus" hidden></div>
@@ -306,9 +317,10 @@
       last = r; $('exportBtn').disabled = false;
       $('loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
       renderProgress(r); renderAnnotators(r); renderEstimate();
-      await loadReview(); lastSig = ''; runAgreement();
-      if ((r.version || 0) < 7) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
-        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : ((r.version || 0) < 6 ? 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).' : 'Until then corrected labels cannot be saved to Google Drive.')));
+      $('adjList').value = (r.adjudicators || []).join(', ');
+      await loadReview(); lastSig = ''; runAgreement(); adjStatus();
+      if ((r.version || 0) < 8) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
+        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : ((r.version || 0) < 6 ? 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).' : ((r.version || 0) < 7 ? 'Until then corrected labels cannot be saved to Google Drive, and adjudication is not available.' : 'Until then adjudication is not available.'))));
     } catch (err) {
       const t = err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message);
       msg('err', t); $('progEmpty').hidden = false; $('progEmpty').className = 'note err'; $('progEmpty').innerHTML = t + ' Progress cannot be shown until the admin key is accepted.';
@@ -517,6 +529,7 @@
   try { $('drvAuto').checked = localStorage.getItem('ttb:drvAuto') !== '0'; } catch (e) {}
   $('drvAuto').addEventListener('change', () => { try { localStorage.setItem('ttb:drvAuto', $('drvAuto').checked ? '1' : '0'); } catch (e) {} });
   function drvShow(r) {
+    if (r && 'gold' in r) goldShow(r.gold, r.folder);
     if (r && r.folder) { DRV.known = true; $('drvFolder').placeholder = 'saving to: ' + r.folder.name + ' (paste another link to change)'; }
     $('drvInfo').innerHTML = r && r.file ? 'Saved: <a href="' + esc(r.file.url || r.url) + '" target="_blank" rel="noopener">' + esc((r.folder ? r.folder.name + '/' : '') + 'human_labels/taskB_human_labels.json') + '</a> · ' + esc(new Date(r.file.updated).toLocaleString()) :
       r && r.folder ? 'Folder: <a href="' + esc(r.folder.url) + '" target="_blank" rel="noopener">' + esc(r.folder.name) + '</a> · not saved yet.' : '<span class="muted">Paste the Drive folder link once (e.g. your <b>TaskB</b> folder); the file goes to <code>human_labels/taskB_human_labels.json</code> inside it.</span>';
@@ -545,6 +558,164 @@
   }
   $('drvSave').addEventListener('click', () => drvSave(true));
 
+  // ================================================================ adjudication & gold labels
+  // Prepare: the researcher page computes, from the CORRECTED labels of both annotators, which segments are disputed and sends
+  // that set to the backend, which freezes it (admin_adj_prepare). The adjudicator decides on adjudicate.html (adj_decide,
+  // append-only). The gold file = agreed labels + the chosen adjudicator's latest decision per disputed segment.
+  const ADJ = { st: null, err: '', busy: false };
+  const ordL = a => a.slice().sort((x, y) => LABS_RV.indexOf(x) - LABS_RV.indexOf(y));
+  const rid = () => { const b = new Uint8Array(6); crypto.getRandomValues(b); return 'd' + Array.from(b).map(x => x.toString(16).padStart(2, '0')).join(''); };
+  // the adjudication set implied by the current corrected labels
+  function adjItems() {
+    const P = pair2(), items = [], missing = [];
+    TRACES.forEach(t => {
+      const A = P[0] && effective(P[0], t.id), B = P[1] && effective(P[1], t.id);
+      if (!A || !B) { missing.push(t.label); return; }
+      const agreed = [], disputes = [];
+      A.labels.forEach((a, i) => { const b = B.labels[i];
+        if (a && a === b) agreed.push(a); else { agreed.push(null); disputes.push({ id: rid(), seg: i, cands: ordL(Array.from(new Set([a, b].filter(Boolean)))) }); } });
+      items.push({ trace_id: t.id, seg_sha256: t.seg_sha256, agreed, disputes, labels: { [P[0]]: A.labels, [P[1]]: B.labels } });
+    });
+    return { items, missing };
+  }
+  const itemSig = it => it.agreed.map(x => x || '-').join(',') + '|' + it.disputes.map(d => d.seg + ':' + d.cands.join('/')).join(',');
+  // latest decision per dispute, per adjudicator
+  function latest() {
+    const L = {};
+    ((ADJ.st && ADJ.st.decisions) || []).forEach(d => { (L[d.adjudicator_id] = L[d.adjudicator_id] || {})[d.dispute_id] = d; });   // rows are oldest first
+    return L;
+  }
+  const snapItems = () => ((ADJ.st && ADJ.st.items) || []).filter(it => TBY[it.trace_id] && TBY[it.trace_id].seg_sha256 === it.seg_sha256)
+    .sort((a, b) => TRACES.indexOf(TBY[a.trace_id]) - TRACES.indexOf(TBY[b.trace_id]));
+  function adjChoices() {
+    const L = latest(), ids = Array.from(new Set(((ADJ.st && ADJ.st.adjudicators) || []).concat(Object.keys(L))));
+    return ids.sort((a, b) => Object.keys(L[b] || {}).length - Object.keys(L[a] || {}).length);
+  }
+  function goldLabels() {
+    const L = latest(), who = $('adjUse').value || '', dec = L[who] || {}, P = pair2();
+    const out = { format: 'trace-task-b/gold-labels/v1', created_at: new Date().toISOString(),
+      description: 'Task B gold action labels. gold[i] is the final label of segment i (segment_ids[i]): the label both annotators gave after the researcher\'s corrections (source "agreed"), ' +
+        'or, where they differed, the adjudicator\'s decision (source "adjudicated"); "pending" means not adjudicated yet (gold null). annotator_labels are the corrected labels the adjudication set was prepared from.',
+      segmentation: SRC, label_set: LABS_RV, annotators: P, adjudicator: who || null, snapshot_id: ADJ.st ? ADJ.st.snapshot_id : null,
+      n_windows: 0, n_segments: 0, n_gold: 0, n_agreed: 0, n_adjudicated: 0, n_pending: 0, complete: false, windows: [] };
+    snapItems().forEach(it => {
+      const t = TBY[it.trace_id], gold = it.agreed.slice(), source = it.agreed.map(x => (x ? 'agreed' : 'pending')), adjs = [];
+      it.disputes.forEach(d => { const x = dec[d.id];
+        if (x && LABS_RV.indexOf(x.label) >= 0) { gold[d.seg] = x.label; source[d.seg] = 'adjudicated'; }
+        adjs.push({ dispute_id: d.id, seg: d.seg, segment_id: t.segs[d.seg][0], candidates: d.cands, label: x ? x.label : null, reason: x ? x.reason : '', note: x ? x.note : '', decided_at: x ? x.server_ts : null }); });
+      out.windows.push({ id: t.id, label: t.label, seg_sha256: t.seg_sha256, n_segments: t.segs.length, segment_ids: t.segs.map(x => x[0]), gold, source, annotator_labels: it.labels, adjudications: adjs });
+      out.n_windows++; out.n_segments += gold.length;
+      source.forEach(s => { if (s === 'agreed') out.n_agreed++; else if (s === 'adjudicated') out.n_adjudicated++; else out.n_pending++; });
+    });
+    out.n_gold = out.n_agreed + out.n_adjudicated; out.complete = out.n_windows > 0 && out.n_pending === 0;
+    return out;
+  }
+  function renderAdj() {
+    const o = $('adjOut'); if (!o) return;
+    if (!ADJ.st) { o.innerHTML = ADJ.err ? '<div class="note warn small">' + (ADJ.err === 'unknown_action' ? 'Deploy the updated <code>backend/Code.gs</code> (backend version 8) to use adjudication: paste it, then Deploy → Manage deployments → Edit → New version.' : 'Could not load the adjudication status: ' + esc(ADJ.err)) + '</div>' : ''; return; }
+    const sel = $('adjUse'), keep = sel.value || (localStorage.getItem('ttb:adjUse') || ''), ch = adjChoices();
+    sel.innerHTML = ch.length ? ch.map(id => '<option' + (id === keep ? ' selected' : '') + '>' + esc(id) + '</option>').join('') : '<option value="">(no adjudicator yet)</option>';
+    const S = snapItems(), cur = adjItems(), L = latest();
+    let h = '';
+    if (!ADJ.st.snapshot_id) {
+      h += '<div class="note warn small">No adjudication set yet. ' + (cur.items.length ? '<b>' + cur.items.reduce((t, it) => t + it.disputes.length, 0) + '</b> disputed segments in <b>' + cur.items.length + '</b> windows would be sent. ' : '') + 'Add the adjudicator above, then press <b>Prepare adjudication</b>.</div>';
+      o.innerHTML = h; $('goldDl').disabled = $('adjLogDl').disabled = $('goldSave').disabled = true; return;
+    }
+    const nD = S.reduce((t, it) => t + it.disputes.length, 0), nSeg = S.reduce((t, it) => t + it.agreed.length, 0);
+    // labels changed after preparing?
+    const now = {}; cur.items.forEach(it => { now[it.trace_id] = itemSig(it); });
+    const changed = S.filter(it => now[it.trace_id] !== itemSig(it)).length + cur.items.filter(it => !S.some(x => x.trace_id === it.trace_id)).length;
+    h += '<div class="kpis"><div class="kpi"><b>' + S.length + '</b><span>windows in the adjudication set</span></div><div class="kpi"><b>' + nSeg.toLocaleString() + '</b><span>segments</span></div>' +
+      '<div class="kpi"><b>' + (nSeg - nD).toLocaleString() + '</b><span>agreed (' + pct((nSeg - nD) / nSeg) + ')</span></div><div class="kpi"><b>' + nD + '</b><span>disputed, to adjudicate</span></div></div>';
+    h += '<p class="small muted">Set prepared ' + esc(String(ADJ.st.snapshot_id).replace('T', ' ').slice(0, 16)) + (S.length < TRACES.length ? ' · <b style="color:var(--warn-ink)">' + (TRACES.length - S.length) + ' window(s) missing</b> (not submitted by both annotators when prepared)' : '') + '.</p>';
+    if (changed) h += '<div class="note warn small">The corrected labels changed in <b>' + changed + '</b> window(s) after the set was prepared. The adjudication and the gold labels use the set as prepared. ' + (ADJ.st.decisions.length ? 'Decisions exist, so the set cannot be replaced.' : 'No decision exists yet: press <b>Prepare adjudication</b> again to use the current labels.') + '</div>';
+    // progress per adjudicator
+    const ids = adjChoices();
+    h += '<div class="tbl-wrap"><table class="grid-tbl"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Progress</th><th>Kept an annotator\'s label</th><th>Last decision</th></tr></thead><tbody>' +
+      (ids.length ? ids.map(id => { const D = L[id] || {}, ok = S.reduce((t, it) => t + it.disputes.filter(d => D[d.id] && D[d.id].reason).length, 0);
+        const inC = S.reduce((t, it) => t + it.disputes.filter(d => D[d.id] && d.cands.indexOf(D[d.id].label) >= 0).length, 0), nd = Object.keys(D).length;
+        const lastTs = Object.values(D).map(x => String(x.server_ts)).sort().pop();
+        return '<tr><td><b>' + esc(id) + '</b></td><td>' + ok + ' / ' + nD + '</td><td style="min-width:140px"><div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden"><span style="display:block;height:100%;width:' + (nD ? 100 * ok / nD : 0) + '%;background:var(--green)"></span></div></td><td>' + (nd ? pct(inC / nd) : '—') + '</td><td class="small muted">' + esc(lastTs ? lastTs.replace('T', ' ').slice(0, 16) : 'none yet') + '</td></tr>'; }).join('')
+        : '<tr><td colspan="5" class="muted">No adjudicator added yet.</td></tr>') + '</tbody></table></div>';
+    // agreement between two adjudicators
+    const act = ids.filter(id => Object.keys(L[id] || {}).length);
+    if (act.length >= 2) {
+      const a = [], b = []; S.forEach(it => it.disputes.forEach(d => { const x = L[act[0]][d.id], y = L[act[1]][d.id]; if (x && y) { a.push(x.label); b.push(y.label); } }));
+      const st = MX.statsC(MX.confusion(a, b));
+      h += '<p class="small"><b>Agreement between adjudicators</b> (' + esc(short(act[0])) + ' vs ' + esc(short(act[1])) + ', ' + a.length + ' disputed segments decided by both): ' + pct(st.po) + ' · Cohen\'s κ ' + f3(st.kappa) + ' · Krippendorff\'s α ' + f3(st.alpha) + '</p>';
+    }
+    // gold summary
+    const G = goldLabels(), dist = {}; LABS_RV.forEach(l => { dist[l] = 0; }); G.windows.forEach(w => w.gold.forEach(x => { if (x) dist[x]++; }));
+    h += '<p class="small"><b>Gold labels</b> (adjudicator: ' + esc(G.adjudicator || 'none') + '): <b>' + G.n_gold.toLocaleString() + '</b> of ' + G.n_segments.toLocaleString() + ' segments · ' + G.n_agreed + ' agreed + ' + G.n_adjudicated + ' adjudicated · ' +
+      (G.n_pending ? '<b style="color:var(--warn-ink)">' + G.n_pending + ' pending</b>' : '<b style="color:var(--green)">complete</b>') + '<br>Distribution: ' +
+      LABS_RV.map(l => '<span class="tagc t-' + l + '">' + l + '</span> ' + dist[l] + ' (' + pct(G.n_gold ? dist[l] / G.n_gold : NaN) + ')').join(' &nbsp; ') + '</p>';
+    // judges vs gold (judge files are only in this browser)
+    const J = REF ? Object.keys(REF.judges || {}) : [];
+    if (J.length && G.n_gold) {
+      h += '<div class="tbl-wrap"><table class="grid-tbl"><thead><tr><th>Judge vs gold</th><th>Segments</th><th>Accuracy</th><th>Macro-F1</th><th>Cohen\'s κ</th>' + LABS_RV.map(l => '<th>F1 ' + l.slice(0, 4) + '</th>').join('') + '</tr></thead><tbody>' +
+        J.map(n => { const lab = REF.judges[n].labels, C = MX.sumC(G.windows.filter(w => lab[w.id]).map(w => MX.confusion(w.gold, lab[w.id]))), st = MX.statsC(C);
+          return '<tr><td><b>' + esc(n) + '</b></td><td>' + st.n + '</td><td>' + pct(st.po) + '</td><td>' + f3(st.macro_f1) + '</td><td>' + f3(st.kappa) + '</td>' + LABS_RV.map(l => '<td>' + f3((st.per_label[l] || {}).f1) + '</td>').join('') + '</tr>'; }).join('') +
+        '</tbody></table></div><p class="muted small">Rows: gold (reference); columns: the judge. Segments without a gold label (pending) or without a judge label are left out. ' + (G.n_pending ? '<b>Preliminary: adjudication is not complete.</b>' : '') + '</p>';
+    } else if (G.n_gold) h += '<p class="muted small">Load the judge files in <b>Agreement</b> below to compare the judges with the gold labels.</p>';
+    o.innerHTML = h;
+    $('goldDl').disabled = $('adjLogDl').disabled = false; $('goldSave').disabled = !G.n_windows;
+  }
+  async function adjStatus() {
+    try { ADJ.st = await api('admin_adj_status'); ADJ.err = ''; } catch (err) { ADJ.st = null; ADJ.err = err.code || err.message; }
+    renderAdj();
+    if (ADJ.st && ADJ.st.snapshot_id && $('goldAuto').checked && DRV.known) {
+      const G = goldLabels(), sig = JSON.stringify(Object.assign({}, G, { created_at: '' }));
+      let prev = ''; try { prev = localStorage.getItem('ttb:goldSig') || ''; } catch (e) {}
+      if (G.adjudicator && sig !== prev) goldSave(false);
+    }
+  }
+  function goldShow(g, folder) {
+    $('goldInfo').innerHTML = g ? 'Saved: <a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + esc((folder ? folder.name + '/' : '') + 'human_labels/taskB_gold_labels.json') + '</a> · ' + esc(new Date(g.updated).toLocaleString()) :
+      '<span class="muted">The gold file goes to <code>human_labels/taskB_gold_labels.json</code> in the Drive folder set in <b>Review &amp; correct labels</b>.</span>';
+  }
+  let goldBusy = false;
+  async function goldSave(manual) {
+    if (goldBusy) return;
+    if (!DRV.known) { if (manual) $('goldInfo').innerHTML = '<span class="note warn small">Set the Drive folder first (Review &amp; correct labels → Drive folder → Save corrected labels to Drive).</span>'; return; }
+    const G = goldLabels();
+    if (!G.adjudicator && G.n_adjudicated === 0 && !manual) return;
+    goldBusy = true; $('goldSave').disabled = true; $('goldInfo').textContent = 'Saving gold labels to Drive…';
+    try {
+      const r = await api('admin_save_human_labels', { folder: '', content: JSON.stringify(G) });
+      try { localStorage.setItem('ttb:goldSig', JSON.stringify(Object.assign({}, G, { created_at: '' }))); } catch (e) {}
+      goldShow({ url: r.url, updated: r.updated }, r.folder);
+      $('goldInfo').innerHTML += ' · ' + G.n_gold.toLocaleString() + ' gold labels (' + G.n_agreed + ' agreed, ' + G.n_adjudicated + ' adjudicated' + (G.n_pending ? ', <b>' + G.n_pending + ' pending</b>' : '') + ').';
+    } catch (err) {
+      $('goldInfo').innerHTML = '<span class="note err small">Not saved: ' + esc(err.code === 'bad_format' ? 'the backend is older than version 8; deploy the updated Code.gs' : err.code === 'drive' ? 'the backend cannot write to the Drive folder' : err.message) + '</span>';
+    } finally { goldBusy = false; $('goldSave').disabled = false; }
+  }
+  const dl = (obj, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+  try { $('goldAuto').checked = localStorage.getItem('ttb:goldAuto') !== '0'; } catch (e) {}
+  $('goldAuto').addEventListener('change', () => { try { localStorage.setItem('ttb:goldAuto', $('goldAuto').checked ? '1' : '0'); } catch (e) {} });
+  $('adjUse').addEventListener('change', () => { try { localStorage.setItem('ttb:adjUse', $('adjUse').value); } catch (e) {} renderAdj(); });
+  $('adjReload').addEventListener('click', () => adjStatus());
+  $('goldSave').addEventListener('click', () => goldSave(true));
+  $('goldDl').addEventListener('click', () => { const G = goldLabels(); dl(G, 'taskB_gold_labels_' + G.created_at.slice(0, 10) + '.json'); });
+  $('adjLogDl').addEventListener('click', () => dl({ format: 'trace-task-b/adjudication-log/v1', exported_at: new Date().toISOString(), snapshot_id: ADJ.st.snapshot_id,
+    adjudicators: ADJ.st.adjudicators, items: ADJ.st.items, decisions: ADJ.st.decisions }, 'taskB_adjudication_log_' + new Date().toISOString().slice(0, 10) + '.json'));
+  $('adjSetBtn').addEventListener('click', async () => {
+    const list = $('adjList').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+    try { const r = await api('admin_set_adjudicators', { adjudicators: list }); $('adjList').value = r.adjudicators.join(', '); msg('', 'Adjudicators saved: ' + (r.adjudicators.map(esc).join(', ') || 'none') + '. They sign in on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a>.'); adjStatus(); }
+    catch (err) { msg('err', err.code === 'bad_adjudicator' ? 'Not saved: not a valid email or one of the Task B annotators (' + esc(err.message) + ').' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 8) first.' : 'Not saved: ' + esc(err.message)); }
+  });
+  $('adjPrep').addEventListener('click', async () => {
+    if (ADJ.busy) return;
+    if (!RV.ok) { msg('warn', 'Load progress first.'); return; }
+    const { items, missing } = adjItems(), nD = items.reduce((t, it) => t + it.disputes.length, 0);
+    if (!items.length) { msg('warn', 'No window has been submitted by both annotators yet.'); return; }
+    if (!confirm('Prepare the adjudication from the corrected labels?\n\n' + items.length + ' windows, ' + nD + ' disputed segments.' + (missing.length ? '\n\n' + missing.length + ' window(s) are not submitted by both annotators and will be left out: ' + missing.slice(0, 6).join(', ') + (missing.length > 6 ? ' …' : '') : '') +
+      (ADJ.st && ADJ.st.snapshot_id ? '\n\nThis replaces the current adjudication set (no decision has been saved on it yet).' : '') + '\n\nCorrections made later do not change the set once the first decision is saved.')) return;
+    ADJ.busy = true;
+    try { await api('admin_adj_prepare', { items, source: 'corrected labels · ' + pair2().length + ' annotators · ' + new Date().toISOString() }); msg('', 'Adjudication prepared: ' + items.length + ' windows, ' + nD + ' disputed segments. The adjudicator can start on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a>.'); await adjStatus(); }
+    catch (err) { msg('err', err.code === 'has_decisions' ? 'Not prepared: the adjudicator has already saved decisions on the current set, so it cannot be replaced.' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 8) first.' : 'Not prepared: ' + esc(err.message)); }
+    finally { ADJ.busy = false; }
+  });
+
   // ================================================================ agreement (live)
   const MX = window.TaskBMetrics, LABS = MX.LABELS;
   const REF_KEY = ('ttb:refs:v3:' + ((window.TASKB_SOURCE || {}).judge || ''));
@@ -559,7 +730,7 @@
     } catch (e) {}
   })();
   function loadRefs() { try { REF = JSON.parse(localStorage.getItem(REF_KEY) || 'null'); } catch (e) { REF = null; } renderRefInfo(); }
-  function saveRefs() { try { if (REF) localStorage.setItem(REF_KEY, JSON.stringify(REF)); else localStorage.removeItem(REF_KEY); } catch (e) {} renderRefInfo(); }
+  function saveRefs() { try { if (REF) localStorage.setItem(REF_KEY, JSON.stringify(REF)); else localStorage.removeItem(REF_KEY); } catch (e) {} renderRefInfo(); renderAdj(); }
   function renderRefInfo() {
     const j = REF ? Object.keys(REF.judges || {}) : [], nk = REF && REF.meta ? Object.keys(REF.meta).length : 0;
     $('refInfo').innerHTML = (j.length || nk) ? 'Loaded: ' + (nk ? '<b>key.csv</b> (' + nk + ' windows)' : '<span class="muted">no key.csv (J2 and strata need it)</span>') +
@@ -634,7 +805,7 @@
     if (agrBusy) { agrAgain = true; return; }
     agrBusy = true;
     try {
-      const useCorr = ((document.querySelector('[name=agrData]:checked') || {}).value || 'orig') === 'corr';
+      const useCorr = ((document.querySelector('[name=agrData]:checked') || {}).value || 'corr') === 'corr';
       if (!RV.ok) await loadReview();
       const ex = { annotations: RV.ann };
       const names = allowedList(last).filter(id => !roster(last).some(x => x.id === id && !x.can));

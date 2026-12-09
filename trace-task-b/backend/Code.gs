@@ -21,10 +21,22 @@
  *                 the Log and the annotator's own view are never changed. A correction refers to the submission
  *                 version it was made on (original_version); if the annotator re-submits, it no longer applies.
  *
+ *   AdjItems    — the frozen adjudication set (researcher page, "Adjudication → Prepare"): one row per window with the
+ *                 labels both annotators agree on (after the researcher's corrections) and the disputed segments, each
+ *                 under a random id with the two proposed labels (no annotator names). The annotators' labels are kept
+ *                 in labels_json for the record and are never sent to the adjudicator. A new snapshot replaces the
+ *                 old one only before any decision is saved.
+ *   Adjudications — append-only decisions of the adjudicator(s): the final label of a disputed segment, a reason and
+ *                 an optional note. The latest row per (snapshot, adjudicator, dispute) is the current decision.
+ *
+ * Adjudicators (third annotators) sign in on adjudicate.html. Who may adjudicate is set on the researcher page and kept in
+ * Script Properties (ADJUDICATORS); an address in ANNOTATORS can never adjudicate, and an adjudicator cannot annotate.
+ *
  * Human labels on Google Drive (researcher page, "Save corrected labels to Drive"): the page builds the corrected labels
  * and this script writes them to <folder>/human_labels/taskB_human_labels.json (one file, overwritten; Drive keeps the
  * earlier versions under File → Version history). The folder is set once from the researcher page and kept in Script
- * Properties (DRIVE_FOLDER_ID). Writing to Drive needs the Drive permission: after pasting a new version of this file,
+ * Properties (DRIVE_FOLDER_ID). The gold labels (agreed + adjudicated, "Adjudication → Save gold labels to Drive") go
+ * to <folder>/human_labels/taskB_gold_labels.json the same way. Writing to Drive needs the Drive permission: after pasting a new version of this file,
  * run `setup` once from the editor and accept the Drive permission, then deploy a new version.
  */
 
@@ -36,11 +48,15 @@ const SHEETS = {
     'active_ms', 'dwell_json', 'text_sha256', 'seg_sha256', 'client_updated', 'server_updated', 'submitted_at', 'version', 'meta_json'],
   log: ['server_ts', 'annotator_id', 'trace_id', 'action', 'status', 'n_labeled', 'n_flags', 'payload_json'],
   corrections: ['server_ts', 'annotator_id', 'trace_id', 'seg_sha256', 'seg', 'revision', 'action', 'label', 'original_label',
-    'original_version', 'original_submitted_at', 'note', 'corrected_by']
+    'original_version', 'original_submitted_at', 'note', 'corrected_by'],
+  adjItems: ['snapshot_id', 'created_at', 'trace_id', 'seg_sha256', 'agreed_json', 'disputes_json', 'labels_json', 'source'],
+  adjudications: ['server_ts', 'snapshot_id', 'trace_id', 'seg_sha256', 'dispute_id', 'seg', 'adjudicator_id', 'label', 'reason', 'note']
 };
-const VERSION = 7;
+const VERSION = 8;
 const HUMAN_LABELS_DIR = 'human_labels';
 const HUMAN_LABELS_FILE = 'taskB_human_labels.json';
+const GOLD_LABELS_FILE = 'taskB_gold_labels.json';
+const DRIVE_FILES = { 'trace-task-b/human-labels/v1': HUMAN_LABELS_FILE, 'trace-task-b/gold-labels/v1': GOLD_LABELS_FILE };
 const CELL_MAX = 49000; // Google Sheets limit is 50,000 characters per cell
 // The only annotators who can sign in to Task B.
 const ANNOTATORS = [
@@ -78,6 +94,7 @@ function driveTarget_() {
 }
 
 function cap_(k) { return k.charAt(0).toUpperCase() + k.slice(1); }
+const LATE_SHEETS = ['corrections', 'adjItems', 'adjudications'];   // created on first use, no new `setup` run needed
 function sheet_(k) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(cap_(k)); }
 function out_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
 function now_() { return new Date().toISOString(); }
@@ -91,7 +108,7 @@ function ensureSheet_(k) {
 }
 
 function rows_(k) {
-  const sh = k === 'corrections' ? ensureSheet_(k) : sheet_(k);
+  const sh = LATE_SHEETS.indexOf(k) >= 0 ? ensureSheet_(k) : sheet_(k);
   const v = sh.getDataRange().getValues();
   const head = v.shift();
   // Sheets may turn ISO timestamps into Date objects; read them back as ISO text.
@@ -109,6 +126,7 @@ function doPost(e) {
     ensureAnnotatorCols_();
     const a = body.action;
     if (a && a.indexOf('admin_') === 0) return out_(admin_(body));
+    if (a && a.indexOf('adj_') === 0) return out_(adj_(body));
     const who = auth_(body.annotator_id);
     if (!who || who.error) return out_({ ok: false, error: who ? who.error : 'auth' });
     if (a === 'login') return out_({ ok: true, service: 'trace-task-b', version: VERSION, name: who.name, progress: progress_(who.annotator_id, body.segs), practiced: practiced_(who.annotator_id) });
@@ -231,6 +249,51 @@ function log_(id, traceId, action, status, nLab, nFlags, payload) {
   sheet_('log').appendRow([now_(), id, traceId, action, status, nLab, nFlags, payload ? JSON.stringify(payload).slice(0, CELL_MAX) : '']);
 }
 
+// ---------------- adjudication ----------------
+function adjudicators_() {
+  const v = parse_(PropertiesService.getScriptProperties().getProperty('ADJUDICATORS'), []);
+  return (Array.isArray(v) ? v : []).map(normEmail_).filter(function (x) { return isEmail_(x) && allowed_().indexOf(x) < 0; });
+}
+function activeSnapshot_() {
+  const items = rows_('adjItems');
+  if (!items.length) return null;
+  const sid = items.map(function (x) { return String(x.snapshot_id); }).sort().pop();
+  return { snapshot_id: sid, items: items.filter(function (x) { return String(x.snapshot_id) === sid; }) };
+}
+function snapHasDecisions_(snap) {
+  return !!snap && rows_('adjudications').some(function (x) { return String(x.snapshot_id) === snap.snapshot_id; });
+}
+// Adjudicator actions. The adjudicator sees the agreed labels and, for each disputed segment, the labels the two annotators
+// proposed (sorted, without names); never who proposed which, the annotators' flags or notes, or anything from the judges.
+function adj_(body) {
+  const id = normEmail_(body.annotator_id);
+  if (allowed_().indexOf(id) >= 0) return { ok: false, error: 'not_adjudicator' };
+  if (adjudicators_().indexOf(id) < 0) return { ok: false, error: 'auth' };
+  const a = body.action, snap = activeSnapshot_();
+  if (a === 'adj_login') return { ok: true, service: 'trace-task-b', version: VERSION };
+  if (a === 'adj_load') {
+    if (!snap) return { ok: true, snapshot_id: null, items: [], decisions: {} };
+    const dec = {};
+    rows_('adjudications').forEach(function (x) {
+      if (String(x.snapshot_id) === snap.snapshot_id && normEmail_(x.adjudicator_id) === id)
+        dec[x.dispute_id] = { label: x.label, reason: x.reason, note: x.note, server_ts: x.server_ts };   // later rows win
+    });
+    return { ok: true, snapshot_id: snap.snapshot_id, decisions: dec, items: snap.items.map(function (x) {
+      return { trace_id: String(x.trace_id), seg_sha256: String(x.seg_sha256), agreed: parse_(x.agreed_json, []), disputes: parse_(x.disputes_json, []) }; }) };
+  }
+  if (a === 'adj_decide') {
+    if (!snap || String(body.snapshot_id) !== snap.snapshot_id) return { ok: false, error: 'snapshot_changed' };
+    if (LABELS.indexOf(body.label) < 0) return { ok: false, error: 'bad_label' };
+    const it = snap.items.filter(function (x) { return String(x.trace_id) === String(body.trace_id); })[0];
+    const d = it && parse_(it.disputes_json, []).filter(function (x) { return x.id === String(body.dispute_id); })[0];
+    if (!d) return { ok: false, error: 'not_found' };
+    sheet_('adjudications').appendRow([now_(), snap.snapshot_id, String(it.trace_id), String(it.seg_sha256), d.id, d.seg, id, body.label,
+      String(body.reason || '').slice(0, 120), String(body.note || '').slice(0, 2000)]);
+    return { ok: true, server_ts: now_() };
+  }
+  return { ok: false, error: 'unknown_action' };
+}
+
 // ---------------- researcher ----------------
 function admin_(body) {
   const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
@@ -238,7 +301,7 @@ function admin_(body) {
   const a = body.action;
   if (a === 'admin_overview') {
     return {
-      ok: true, version: VERSION, allowed: allowed_(),
+      ok: true, version: VERSION, allowed: allowed_(), adjudicators: adjudicators_(),
       annotators: rows_('annotators').map(function (x) { return { annotator_id: normEmail_(x.annotator_id), name: x.name, active: isActive_(x), created_at: x.created_at, source: String(x.source || ''), slot: String(x.slot || '') }; }),
       annotations: rows_('annotations').map(function (x) { return { annotator_id: x.annotator_id, trace_id: x.trace_id, status: x.status, n_segments: x.n_segments, n_labeled: x.n_labeled, n_flags: x.n_flags, n_unresolved: x.n_unresolved, active_ms: x.active_ms, server_updated: x.server_updated, submitted_at: x.submitted_at, version: x.version, seg_sha256: String(x.seg_sha256 || '') }; })
     };
@@ -283,17 +346,50 @@ function admin_(body) {
         original_version: x.original_version, original_submitted_at: x.original_submitted_at, note: x.note, corrected_by: x.corrected_by };
     }) };
   }
+  if (a === 'admin_set_adjudicators') {
+    // Who may adjudicate (third annotators). Annotators in ANNOTATORS are refused.
+    const list = (body.adjudicators || []).map(normEmail_).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+    const bad = list.filter(function (x) { return !isEmail_(x) || allowed_().indexOf(x) >= 0; });
+    if (bad.length) return { ok: false, error: 'bad_adjudicator', detail: bad.join(', ') };
+    PropertiesService.getScriptProperties().setProperty('ADJUDICATORS', JSON.stringify(list));
+    return { ok: true, adjudicators: list };
+  }
+  if (a === 'admin_adj_prepare') {
+    // Freezes the adjudication set computed by the researcher page from the corrected labels. Refused once any decision
+    // exists for the current snapshot, so every decision refers to the set the adjudicator saw.
+    const snap = activeSnapshot_();
+    if (snapHasDecisions_(snap)) return { ok: false, error: 'has_decisions' };
+    const items = body.items || [], sid = now_();
+    if (!items.length) return { ok: false, error: 'no_items' };
+    const sh = sheet_('adjItems');
+    items.forEach(function (it) {
+      const disputes = (it.disputes || []).map(function (d) {
+        return { id: String(d.id), seg: Number(d.seg), cands: (d.cands || []).filter(function (x) { return LABELS.indexOf(x) >= 0; }) }; });
+      const agreed = (it.agreed || []).map(function (x) { return LABELS.indexOf(x) >= 0 ? x : null; });
+      sh.appendRow([sid, sid, String(it.trace_id), String(it.seg_sha256), JSON.stringify(agreed), JSON.stringify(disputes), fit_(it.labels || {}), String(body.source || '').slice(0, 200)]);
+    });
+    return { ok: true, snapshot_id: sid };
+  }
+  if (a === 'admin_adj_status') {
+    const snap = activeSnapshot_();
+    return { ok: true, snapshot_id: snap ? snap.snapshot_id : null, adjudicators: adjudicators_(),
+      items: snap ? snap.items.map(function (x) { return { trace_id: String(x.trace_id), seg_sha256: String(x.seg_sha256), agreed: parse_(x.agreed_json, []),
+        disputes: parse_(x.disputes_json, []), labels: parse_(x.labels_json, {}), source: x.source }; }) : [],
+      decisions: snap ? rows_('adjudications').filter(function (x) { return String(x.snapshot_id) === snap.snapshot_id; }).map(function (x) {
+        return { server_ts: x.server_ts, trace_id: String(x.trace_id), dispute_id: x.dispute_id, seg: Number(x.seg), adjudicator_id: normEmail_(x.adjudicator_id),
+          label: x.label, reason: x.reason, note: x.note }; }) : [] };
+  }
   if (a === 'admin_drive_status') {
     try {
       const t = driveTarget_();
       if (!t) return { ok: true, folder: null };
-      const f = t.dir ? t.dir.getFilesByName(HUMAN_LABELS_FILE) : null, file = f && f.hasNext() ? f.next() : null;
-      return { ok: true, folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() },
-        file: file ? { url: file.getUrl(), updated: file.getLastUpdated().toISOString() } : null };
+      const info = function (name) { const f = t.dir ? t.dir.getFilesByName(name) : null, file = f && f.hasNext() ? f.next() : null;
+        return file ? { url: file.getUrl(), updated: file.getLastUpdated().toISOString() } : null; };
+      return { ok: true, folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() }, file: info(HUMAN_LABELS_FILE), gold: info(GOLD_LABELS_FILE) };
     } catch (err) { return { ok: false, error: 'drive', detail: String(err) }; }
   }
   if (a === 'admin_save_human_labels') {
-    // Writes the corrected labels built by the researcher page to Drive. Nothing in the sheets changes.
+    // Writes the corrected labels (or the gold labels) built by the researcher page to Drive. Nothing in the sheets changes.
     try {
       const props = PropertiesService.getScriptProperties();
       if (body.folder) {
@@ -306,13 +402,15 @@ function admin_(body) {
       if (!t) return { ok: false, error: 'no_folder' };
       const content = String(body.content || '');
       let parsed; try { parsed = JSON.parse(content); } catch (e) { return { ok: false, error: 'bad_json' }; }
-      if (!parsed || parsed.format !== 'trace-task-b/human-labels/v1') return { ok: false, error: 'bad_format' };
+      const name = parsed && DRIVE_FILES[parsed.format];
+      if (!name) return { ok: false, error: 'bad_format' };
       const dir = t.dir || t.root.createFolder(HUMAN_LABELS_DIR);
-      const it = dir.getFilesByName(HUMAN_LABELS_FILE);
-      const file = it.hasNext() ? it.next() : dir.createFile(HUMAN_LABELS_FILE, content, 'application/json');
+      const it = dir.getFilesByName(name);
+      const file = it.hasNext() ? it.next() : dir.createFile(name, content, 'application/json');
       if (file.getBlob().getDataAsString() !== content) file.setContent(content);
-      log_('researcher', '', 'save_human_labels', 'drive', parsed.n_labels || 0, 0, { file: file.getId(), windows: (parsed.windows || []).length, n_corrected_labels: parsed.n_corrected_labels });
-      return { ok: true, url: file.getUrl(), updated: file.getLastUpdated().toISOString(), folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() } };
+      log_('researcher', '', name === GOLD_LABELS_FILE ? 'save_gold_labels' : 'save_human_labels', 'drive', parsed.n_labels || parsed.n_gold || 0, 0,
+        { file: file.getId(), windows: (parsed.windows || []).length, n_corrected_labels: parsed.n_corrected_labels, n_adjudicated: parsed.n_adjudicated });
+      return { ok: true, name: name, url: file.getUrl(), updated: file.getLastUpdated().toISOString(), folder: { id: t.root.getId(), name: t.root.getName(), url: t.root.getUrl() } };
     } catch (err) { return { ok: false, error: 'drive', detail: String(err) }; }
   }
   if (a === 'admin_export') {

@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACE · Task B · Adjudication</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;1,8..60,400&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']], processEscapes: true, macros: { equal: '=', minus: '-', plus: '+' } },
+  svg: { fontCache: 'global' },
+  startup: { typeset: false }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg-full.js" async></script>
+<style>
+  .adj-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; }
+  @media (max-width: 980px) { .adj-grid { grid-template-columns: 1fr; } .dlist { position: static; max-height: none; } }
+  .adj-text .trace { font-size: 16.5px; }
+  .sg.dsp .sgn { background: #fff3d6; border-color: #e6bf62; color: #7a5300; cursor: pointer; }
+  .sg.dsp.done .sgn { background: #dcefe3; border-color: #8fc7a2; color: #1d6b3d; }
+  .sg.dsp .sgc { background: #fffaf0; box-shadow: inset 0 -2px 0 #f2d48a; cursor: pointer; }
+  .sg.dsp.sel .sgc { background: #fff1cc; }
+  .sg.agr .sgn { opacity: .8; }
+  .dlist { display: grid; gap: 10px; max-height: calc(100vh - 140px); overflow: auto; position: sticky; top: 16px; padding-right: 2px; }
+  .dcard { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 10px 12px; font-size: 14px; }
+  .dcard.sel { border-color: #e6bf62; box-shadow: 0 0 0 1px #e6bf62 inset; }
+  .dcard .seg { font-family: var(--serif); font-size: 15px; color: #23332b; margin: 6px 0 8px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow: auto; }
+  .dcard .prev { display: block; color: var(--muted); font-size: 13px; border-left: 3px solid var(--line-2); padding-left: 8px; margin-bottom: 6px; max-height: 4.6em; overflow: hidden; }
+  .dcard .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dcard .prop { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; }
+  .dcard .opts button { border: 1px solid transparent; cursor: pointer; position: relative; }
+  .dcard .opts button.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .dcard .opts button.pr::after { content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #e0a526; border: 1px solid #fff; }
+  .dcard select, .dcard input { font: inherit; font-size: 13px; border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 8px; background: #fff; }
+  .dcard input { flex: 1; min-width: 120px; }
+  .dcard .st { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .wlist { display: grid; gap: 8px; margin: 14px 0 28px; }
+  .wrow { display: grid; grid-template-columns: 54px 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+  .wrow .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; width: 140px; } .wrow .bar span { display: block; height: 100%; background: var(--green); }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 14px; margin: 6px 0 4px; }
+  .guide { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); padding: 10px 14px; margin: 10px 0 16px; font-size: 14px; }
+  .guide summary { cursor: pointer; font-weight: 600; color: var(--green); }
+  .guide dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; margin: 10px 0; } .guide dt { margin: 0; } .guide dd { margin: 0; }
+  .guide ul { margin: 6px 0 4px 18px; padding: 0; } .guide li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap top-in"><a class="brand" href="adjudicate.html" style="text-decoration:none">TRACE <span>/ Task B · Adjudication</span></a>
+  <nav class="toplinks" id="topnav" hidden><button type="button" id="toList">All windows</button><span class="who" id="whoChip"></span><button type="button" id="signOut" class="quiet">Sign out</button></nav></div></header>
+<main>
+
+<section id="v-signin" class="wrap view">
+  <h1 class="h1">Adjudication</h1>
+  <p class="muted">Sign in with the email address the researcher registered for you as adjudicator.</p>
+  <form class="signin card" id="signinForm" autocomplete="on" style="max-width:520px">
+    <label>Email address <input id="inId" type="email" autocomplete="email" required spellcheck="false" autocapitalize="off" placeholder="you@example.com"></label>
+    <div class="note" id="signinNote" hidden></div>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</section>
+
+<section id="v-list" class="wrap view" hidden>
+  <h1 class="h1">Disputed segments</h1>
+  <div class="note" style="margin:6px 0 10px">
+    <b>Your task.</b> Two annotators labelled every segment of each window independently with one action. Where they <b>agreed</b>, the label is fixed and shown for context.
+    Where they <b>disagreed</b>, the segment is <b>disputed</b> (numbered, yellow). For each disputed segment choose the <b>final label</b> by the annotation guidelines and give the reason.
+    The two labels the annotators proposed are marked with a dot; you may choose either of them or any other label. You are not told which annotator chose which label, and nothing from any automatic system is shown.
+    Decisions are saved immediately; you can change them at any time.
+  </div>
+  <details class="guide" id="guide1"></details>
+  <div class="facts" id="listFacts"></div>
+  <div class="wlist" id="wlist"></div>
+</section>
+
+<section id="v-win" class="wrap view" hidden>
+  <div class="facts" id="winFacts" style="margin-bottom:10px"></div>
+  <details class="guide" id="guide2"></details>
+  <div class="adj-grid">
+    <div class="adj-text paper" style="padding:18px 20px">
+      <details class="qbox" open><summary>Question</summary><div id="problem" class="problem"></div></details>
+      <details class="ctxbox"><summary>Earlier in the reasoning · context only, not labeled</summary><div class="ctx-text" id="ctxText"></div></details>
+      <div id="trace" class="trace segtrace"></div>
+      <p class="end-mark">— End of window —</p>
+      <div class="row" style="display:flex;gap:10px;margin-top:18px"><button class="btn sm" id="prevWin">◀ Previous window</button><button class="btn sm" id="nextWin">Next window ▶</button></div>
+    </div>
+    <div class="dlist" id="dlist"></div>
+  </div>
+</section>
+</main>
+<script src="config.js"></script>
+<script src="traces.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CFG = window.TASK_CONFIG || {}, API = (CFG.apiUrl || '').trim();
+  const TRACES = window.TRACES || [], TBY = {}; TRACES.forEach(t => { TBY[t.id] = t; });
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LABELS = [
+    { code: 'CONSTRUCT', name: 'Construct', desc: 'Build reasoning: introduces or derives content (setup, recalled facts, inference, calculation).' },
+    { code: 'INSPECT', name: 'Inspect', desc: 'Check reasoning: checks, verifies, compares or diagnoses existing content, without replacing it yet.' },
+    { code: 'REVISE', name: 'Revise', desc: 'Correct locally: explicitly corrects, replaces or withdraws local content while keeping the overall method.' },
+    { code: 'REDIRECT', name: 'Redirect', desc: 'Change direction: changes the method, strategy, plan, case or branch of the reasoning.' },
+    { code: 'NONACTION', name: 'Nonaction', desc: 'No substantive update: filler, formatting or repetition.' }
+  ];
+  const LBY = {}; LABELS.forEach(l => { LBY[l.code] = l; });
+  const REASONS = ['Clear by the label definition', 'Close case decided by the guidelines', 'The earlier context decides', 'Several operations: the main one decides', 'Other (see note)'];
+  const GUIDE = '<summary>Labels and close cases (from the annotation guidelines)</summary><dl>' +
+    LABELS.map(l => '<dt><span class="tagc t-' + l.code + '">' + l.name + '</span></dt><dd>' + esc(l.desc) + '</dd>').join('') + '</dl><ul>' +
+    '<li><b>CONSTRUCT or INSPECT?</b> A new derivation builds reasoning. An explicit check evaluates content already introduced. Recalculation used to check a prior result can be INSPECT.</li>' +
+    '<li><b>INSPECT or REVISE?</b> Identifying or diagnosing an error is INSPECT. Explicitly replacing, correcting or withdrawing content is REVISE.</li>' +
+    '<li><b>REVISE or REDIRECT?</b> A local correction keeps the method. Switching the strategy, method, plan, case or branch is REDIRECT.</li>' +
+    '<li><b>NONACTION is a real label</b> for filler or repetition with no substantive update; it is not a substitute for uncertainty.</li>' +
+    '<li><b>Read the whole segment.</b> “Wait”, “let me check” or “actually” alone does not decide the action; a stated intention alone is not a completed check.</li>' +
+    '<li><b>Use context without hindsight.</b> Earlier segments clarify the operation; later success or failure does not change it. Judge the operation performed, not whether it is correct.</li></ul>';
+  $('guide1').innerHTML = GUIDE; $('guide2').innerHTML = GUIDE;
+  const S = { id: '', snap: null, items: [], dec: {}, cur: '', sel: '' };
+  async function api(action, extra) {
+    const r = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action, annotator_id: S.id }, extra || {})) });
+    const j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error || 'error'), { code: j.error }); return j;
+  }
+  function typeset(el) {
+    const go = () => { try { window.MathJax.typesetClear([el]); window.MathJax.typesetPromise([el]).catch(() => {}); } catch (e) {} };
+    if (window.MathJax && window.MathJax.typesetPromise) go();
+    else { let n = 0; const t = setInterval(() => { if (window.MathJax && window.MathJax.typesetPromise) { clearInterval(t); go(); } else if (++n > 80) clearInterval(t); }, 250); }
+  }
+  function show(v) { ['signin', 'list', 'win'].forEach(x => { $('v-' + x).hidden = x !== v; }); $('topnav').hidden = v === 'signin'; window.scrollTo(0, 0); }
+  async function start() {
+    const r = await api('adj_load');
+    S.snap = r.snapshot_id; S.dec = r.decisions || {};
+    // only windows whose segments are the ones this page shows; platform order
+    S.items = (r.items || []).filter(it => TBY[it.trace_id] && TBY[it.trace_id].seg_sha256 === it.seg_sha256 && it.disputes.length)
+      .sort((a, b) => TRACES.indexOf(TBY[a.trace_id]) - TRACES.indexOf(TBY[b.trace_id]));
+    $('whoChip').textContent = S.id;
+    renderList(); show('list');
+  }
+  const decided = d => { const x = S.dec[d.id]; return !!(x && x.label && x.reason); };
+  const done = it => it.disputes.filter(decided).length;
+  function renderList() {
+    if (!S.snap) { $('listFacts').innerHTML = ''; $('wlist').innerHTML = '<div class="note warn">The researcher has not prepared the adjudication yet. Please come back later.</div>'; return; }
+    const tot = S.items.reduce((t, it) => t + it.disputes.length, 0), dn = S.items.reduce((t, it) => t + done(it), 0);
+    $('listFacts').innerHTML = '<span><b>' + dn + ' / ' + tot + '</b> disputed segments decided</span><span><b>' + S.items.length + '</b> windows with disputes</span>' + (dn === tot && tot ? '<span><b style="color:var(--green)">All done — thank you.</b></span>' : '');
+    $('wlist').innerHTML = S.items.map(it => { const t = TBY[it.trace_id], n = it.disputes.length, d = done(it), p = n ? Math.round(d / n * 100) : 100;
+      return '<div class="wrow"><span class="muted">' + (TRACES.indexOf(t) + 1) + '</span><span><b>' + esc(t.label) + '</b> <span class="muted small">' + n + ' disputed segment' + (n === 1 ? '' : 's') + ' of ' + t.segs.length + '</span></span><span><div class="bar"><span style="width:' + p + '%"></span></div><span class="small muted">' + d + ' / ' + n + '</span></span><button class="btn sm" data-open="' + esc(it.trace_id) + '">' + (d === n ? 'Review' : d ? 'Continue' : 'Open') + '</button></div>'; }).join('');
+  }
+  function openWin(id) {
+    S.cur = id; const it = S.items.find(x => x.trace_id === id);
+    S.sel = (it.disputes.find(d => !decided(d)) || it.disputes[0] || {}).id || '';
+    const t = TBY[id];
+    $('problem').textContent = t.question || ''; typeset($('problem'));
+    $('ctxText').textContent = t.context || '';
+    renderWin(); show('win');
+  }
+  const segText = (t, i) => t.text.slice(t.segs[i][1], t.segs[i][2]);
+  function renderWin() {
+    const it = S.items.find(x => x.trace_id === S.cur), t = TBY[S.cur], k = S.items.indexOf(it);
+    $('winFacts').innerHTML = '<span><b>' + esc(t.label) + '</b> · window ' + (k + 1) + ' of ' + S.items.length + ' to adjudicate · ' + done(it) + ' / ' + it.disputes.length + ' decided</span>';
+    const dsp = new Map(it.disputes.map((d, j) => [d.seg, { d, j }]));
+    let h = '';
+    t.segs.forEach((s, i) => {
+      const raw = segText(t, i), m = raw.match(/^(\s*)([\s\S]*?)(\s*)$/), x = dsp.get(i);
+      let cls = 'sg', badge = String(i + 1);
+      if (x) { const dec = S.dec[x.d.id]; cls += ' dsp' + (decided(x.d) ? ' done' : '') + (S.sel === x.d.id ? ' sel' : '');
+        badge = (i + 1) + (dec && dec.label ? '<i>' + esc(LBY[dec.label].name) + '</i>' : '<i>disputed</i>'); }
+      else { const l = it.agreed[i]; if (l) { cls += ' agr l-' + l; badge = (i + 1) + '<i>' + esc(LBY[l].name) + '</i>'; } }
+      h += '<span class="' + cls + '"' + (x ? ' data-dsp="' + esc(x.d.id) + '" id="m-' + esc(x.d.id) + '"' : '') + '>' + esc(m[1]) + '<span class="sgc"><span class="sgn">' + badge + '</span>' + esc(m[2]) + '</span>' + esc(m[3]) + '</span>';
+    });
+    $('trace').innerHTML = h;
+    $('dlist').innerHTML = it.disputes.map((d, j) => {
+      const dec = S.dec[d.id] || {}, prev = d.seg > 0 ? segText(t, d.seg - 1).trim() : '';
+      const opts = LABELS.map(l => '<button type="button" class="tagc t-' + l.code + (dec.label === l.code ? ' on' : '') + ((d.cands || []).indexOf(l.code) >= 0 ? ' pr' : '') + '" data-dec="' + esc(d.id) + '|' + l.code + '" title="' + esc(l.desc) + '">' + l.name + '</button>').join('');
+      const rs = '<select data-reason="' + esc(d.id) + '"><option value="">Reason…</option>' + REASONS.map(r => '<option' + (dec.reason === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>';
+      const st = dec.label ? (dec.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>') : 'not decided';
+      return '<div class="dcard' + (S.sel === d.id ? ' sel' : '') + '" id="c-' + esc(d.id) + '"><div class="row"><b>Segment ' + (d.seg + 1) + '</b><span class="st" id="st-' + esc(d.id) + '">' + st + '</span></div>' +
+        '<div class="seg">' + (prev ? '<span class="prev">' + esc(prev.slice(-260)) + '</span>' : '') + esc(segText(t, d.seg).trim()) + '</div>' +
+        '<p class="prop">Proposed by the annotators: ' + (d.cands || []).map(c => '<span class="tagc t-' + c + '">' + esc(LBY[c].name) + '</span>').join(' ') + ((d.cands || []).length < 2 ? ' <span class="muted">(one annotator left it unlabelled)</span>' : '') + '</p>' +
+        '<div class="row opts">' + opts + '</div>' +
+        (dec.label ? '<div class="row" style="margin-top:8px">' + rs + '<input data-note="' + esc(d.id) + '" placeholder="Note (optional)" value="' + esc(dec.note || '') + '"></div>' : '') + '</div>';
+    }).join('');
+  }
+  async function save(id, patch) {
+    const it = S.items.find(x => x.trace_id === S.cur), prev = S.dec[id] || {};
+    const next = Object.assign({}, prev, patch);
+    S.dec[id] = next; S.sel = id; renderWin(); const el = $('st-' + id); if (el) el.textContent = 'saving…';
+    try {
+      await api('adj_decide', { snapshot_id: S.snap, trace_id: it.trace_id, dispute_id: id, label: next.label, reason: next.reason || '', note: next.note || '' });
+      const e2 = $('st-' + id); if (e2) e2.innerHTML = next.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>';
+    } catch (err) {
+      S.dec[id] = prev; renderWin();
+      alert(err.code === 'snapshot_changed' ? 'The researcher changed the adjudication set. The page will reload.' : 'Could not save: ' + (err.code || err.message));
+      if (err.code === 'snapshot_changed') start();
+    }
+  }
+  function select(id, scrollText) {
+    S.sel = id; renderWin();
+    const c = $('c-' + id); if (c) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (scrollText) { const m = $('m-' + id); if (m) m.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'); if (o) return openWin(o.dataset.open);
+    const d = e.target.closest('[data-dec]'); if (d) { const [id, v] = d.dataset.dec.split('|'); return save(id, { label: v }); }
+    const m = e.target.closest('[data-dsp]'); if (m) return select(m.dataset.dsp, false);
+    const c = e.target.closest('.dcard'); if (c && !e.target.closest('select,input,button')) return select(c.id.slice(2), true);
+  });
+  document.addEventListener('change', e => {
+    const r = e.target.closest('[data-reason]'); if (r) save(r.dataset.reason, { reason: r.value });
+    const n = e.target.closest('[data-note]'); if (n) save(n.dataset.note, { note: n.value.trim() });
+  });
+  const step = k => { const i = S.items.findIndex(x => x.trace_id === S.cur) + k; if (i >= 0 && i < S.items.length) openWin(S.items[i].trace_id); };
+  $('prevWin').addEventListener('click', () => step(-1)); $('nextWin').addEventListener('click', () => step(1));
+  $('toList').addEventListener('click', () => { renderList(); show('list'); });
+  $('signOut').addEventListener('click', () => { try { localStorage.removeItem('ttb:adj'); } catch (e) {} S.id = ''; show('signin'); });
+  $('signinForm').addEventListener('submit', async e => {
+    e.preventDefault(); S.id = $('inId').value.trim().toLowerCase();
+    try { await api('adj_login'); try { localStorage.setItem('ttb:adj', S.id); } catch (x) {} await start(); }
+    catch (err) { const n = $('signinNote'); n.className = 'note err'; n.hidden = false;
+      n.textContent = err.code === 'auth' ? 'This email is not registered as an adjudicator. Use the address you gave the researcher.' : err.code === 'not_adjudicator' ? 'This email belongs to a Task B annotator; annotators cannot adjudicate.' : err.code === 'unknown_action' ? 'The server does not support adjudication yet. Please tell the researcher.' : 'Could not reach the server. Check your connection and try again.'; }
+  });
+  (async () => { let id = ''; try { id = localStorage.getItem('ttb:adj') || ''; } catch (e) {}
+    if (id && API) { S.id = id; try { await api('adj_login'); await start(); return; } catch (e) {} } show('signin'); })();
+})();
+</script>
+</body>
+</html>
