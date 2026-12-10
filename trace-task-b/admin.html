@@ -632,7 +632,7 @@
     // progress per adjudicator
     const ids = adjChoices();
     h += '<div class="tbl-wrap"><table class="grid-tbl"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Progress</th><th>Kept an annotator\'s label</th><th>Last decision</th></tr></thead><tbody>' +
-      (ids.length ? ids.map(id => { const D = L[id] || {}, ok = S.reduce((t, it) => t + it.disputes.filter(d => D[d.id] && D[d.id].reason).length, 0);
+      (ids.length ? ids.map(id => { const D = L[id] || {}, ok = S.reduce((t, it) => t + it.disputes.filter(d => D[d.id] && D[d.id].label).length, 0);
         const inC = S.reduce((t, it) => t + it.disputes.filter(d => D[d.id] && d.cands.indexOf(D[d.id].label) >= 0).length, 0), nd = Object.keys(D).length;
         const lastTs = Object.values(D).map(x => String(x.server_ts)).sort().pop();
         return '<tr><td><b>' + esc(id) + '</b></td><td>' + ok + ' / ' + nD + '</td><td style="min-width:140px"><div style="height:8px;background:var(--line);border-radius:99px;overflow:hidden"><span style="display:block;height:100%;width:' + (nD ? 100 * ok / nD : 0) + '%;background:var(--green)"></span></div></td><td>' + (nd ? pct(inC / nd) : '—') + '</td><td class="small muted">' + esc(lastTs ? lastTs.replace('T', ' ').slice(0, 16) : 'none yet') + '</td></tr>'; }).join('')

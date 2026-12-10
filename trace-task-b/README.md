@@ -136,8 +136,8 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
      corrections are reported but do not change the set.
   3. Send the adjudicator https://amirhosseinyari2002.github.io/trace-task-b/adjudicate.html. They sign in with that
      email and, per window, see the problem, the context, the agreed labels and the numbered disputed segments. For each
-     dispute they choose one of the five labels (the two proposed ones are marked; any label is allowed) and a reason, plus
-     an optional note. They never see who proposed which label, the annotators' flags or notes, or anything from the judges.
+     dispute they choose one of the five labels (the two proposed ones are marked; any label is allowed), optionally with a
+     reason and a note; a decision counts once a label is chosen. They never see who proposed which label, the annotators' flags or notes, or anything from the judges.
      Every decision is a new row in the append-only `Adjudications` sheet; the latest per segment counts.
   4. The section shows progress per adjudicator, how often they kept one of the annotators' labels, agreement between two
      adjudicators (% and Cohen's κ / Krippendorff's α) if you add a second one, the gold label distribution and, once
