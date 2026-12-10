@@ -68,7 +68,7 @@ window.MathJax = {
   <h1 class="h1">Disputed segments</h1>
   <div class="note" style="margin:6px 0 10px">
     <b>Your task.</b> Two annotators labelled every segment of each window independently with one action. Where they <b>agreed</b>, the label is fixed and shown for context.
-    Where they <b>disagreed</b>, the segment is <b>disputed</b> (numbered, yellow). For each disputed segment choose the <b>final label</b> by the annotation guidelines and give the reason.
+    Where they <b>disagreed</b>, the segment is <b>disputed</b> (numbered, yellow). For each disputed segment choose the <b>final label</b> by the annotation guidelines; a reason and a note are optional.
     The two labels the annotators proposed are marked with a dot; you may choose either of them or any other label. You are not told which annotator chose which label, and nothing from any automatic system is shown.
     Decisions are saved immediately; you can change them at any time.
   </div>
@@ -139,7 +139,7 @@ window.MathJax = {
     $('whoChip').textContent = S.id;
     renderList(); show('list');
   }
-  const decided = d => { const x = S.dec[d.id]; return !!(x && x.label && x.reason); };
+  const decided = d => { const x = S.dec[d.id]; return !!(x && x.label); };   // the reason is optional
   const done = it => it.disputes.filter(decided).length;
   function renderList() {
     if (!S.snap) { $('listFacts').innerHTML = ''; $('wlist').innerHTML = '<div class="note warn">The researcher has not prepared the adjudication yet. Please come back later.</div>'; return; }
@@ -174,8 +174,8 @@ window.MathJax = {
     $('dlist').innerHTML = it.disputes.map((d, j) => {
       const dec = S.dec[d.id] || {}, prev = d.seg > 0 ? segText(t, d.seg - 1).trim() : '';
       const opts = LABELS.map(l => '<button type="button" class="tagc t-' + l.code + (dec.label === l.code ? ' on' : '') + ((d.cands || []).indexOf(l.code) >= 0 ? ' pr' : '') + '" data-dec="' + esc(d.id) + '|' + l.code + '" title="' + esc(l.desc) + '">' + l.name + '</button>').join('');
-      const rs = '<select data-reason="' + esc(d.id) + '"><option value="">Reason…</option>' + REASONS.map(r => '<option' + (dec.reason === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>';
-      const st = dec.label ? (dec.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>') : 'not decided';
+      const rs = '<select data-reason="' + esc(d.id) + '"><option value="">Reason (optional)…</option>' + REASONS.map(r => '<option' + (dec.reason === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>';
+      const st = dec.label ? 'saved' : 'not decided';
       return '<div class="dcard' + (S.sel === d.id ? ' sel' : '') + '" id="c-' + esc(d.id) + '"><div class="row"><b>Segment ' + (d.seg + 1) + '</b><span class="st" id="st-' + esc(d.id) + '">' + st + '</span></div>' +
         '<div class="seg">' + (prev ? '<span class="prev">' + esc(prev.slice(-260)) + '</span>' : '') + esc(segText(t, d.seg).trim()) + '</div>' +
         '<p class="prop">Proposed by the annotators: ' + (d.cands || []).map(c => '<span class="tagc t-' + c + '">' + esc(LBY[c].name) + '</span>').join(' ') + ((d.cands || []).length < 2 ? ' <span class="muted">(one annotator left it unlabelled)</span>' : '') + '</p>' +
@@ -189,7 +189,7 @@ window.MathJax = {
     S.dec[id] = next; S.sel = id; renderWin(); const el = $('st-' + id); if (el) el.textContent = 'saving…';
     try {
       await api('adj_decide', { snapshot_id: S.snap, trace_id: it.trace_id, dispute_id: id, label: next.label, reason: next.reason || '', note: next.note || '' });
-      const e2 = $('st-' + id); if (e2) e2.innerHTML = next.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>';
+      const e2 = $('st-' + id); if (e2) e2.textContent = 'saved';
     } catch (err) {
       S.dec[id] = prev; renderWin();
       alert(err.code === 'snapshot_changed' ? 'The researcher changed the adjudication set. The page will reload.' : 'Could not save: ' + (err.code || err.message));
