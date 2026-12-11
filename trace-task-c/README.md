@@ -6,7 +6,8 @@ They read short excerpts of segmented traces, answer a fixed, staged sequence of
 answers with timing. Hosted at `https://<your-site>/trace-task-c/`; researcher page at `…/trace-task-c/admin.html`.
 
 **This build runs on the demo data** (the paper's running example, x² − 5x + 6 = 0). The site is entirely data-driven:
-replacing `data/items.json` is the only step needed to run the real study.
+replacing `data/items.json` is the only step needed to run the real study. The real items come from the **Task B gold
+data** (adjudicated gold segments and labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-gold-data).
 
 | File | Purpose |
 |---|---|
@@ -15,7 +16,8 @@ replacing `data/items.json` is the only step needed to run the real study.
 | `core.js` | Shared logic (validation, item order, stage rules, export, adjudication); also runs in Node |
 | `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
 | `config.js` | Backend URL, contact e-mail, data file paths |
-| `data/items.json` | The items (now: `demo_items.json`) |
+| `data/items.json` | The items (now: the demo items) |
+| `data/demo/` | Demo items, practice key and assignments: the tests always use these |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
 | `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
@@ -24,7 +26,9 @@ replacing `data/items.json` is the only step needed to run the real study.
 | `backend/Code.gs`, `backend/Assignments.gs` | Google Apps Script backend (Google Sheet), as for Task A/B |
 | `tools/make_assignments.py` | Writes `assignments.json` and `Assignments.gs` from a list of annotators |
 | `tools/validate.js` | Checks `items.json` (and exports) before deploying |
-| `tests/` | `core.test.js` (Node) and `e2e.js` (Playwright): the acceptance checklist |
+| `tools/taskC_measures.ipynb` | Colab: runs the four measures on the Task B gold data and builds `items.json` |
+| `tools/taskb_gold_run.py`, `tools/taskc_export_measures.py`, `tools/build_items.py` | The notebook's steps (embedded in it) |
+| `tests/` | `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
 
 ## Demo
 
@@ -84,6 +88,30 @@ Never shown: the model, the trace code, whether the trace was correct, any judge
 `substantive`, `truth_prior` (list `FORBIDDEN` in `core.js`) and ignores any other unknown field. Note that the gold
 answer is in `items.json` itself (the site only shows it at step 3); a determined annotator could open the file.
 
+## Real items from the Task B gold data
+
+The items are the quality judges' own inputs, on the **adjudicated human gold data of Task B** (36 windows, 1,066 gold
+segments, labels agreed or adjudicated). `tools/taskC_measures.ipynb` (Colab; reads and writes the project folder on
+Drive, `Reasoning Behavior/`):
+
+1. for each creator model, copies the Task B run on the gold segments (`TaskB/judge_study/labels/g3.8-flash/<MODEL>/run.tar.gz`)
+   and replaces the labels inside the windows by the **gold labels** (`taskb_gold_run.py`; the package reseals the stage);
+2. runs reasoning-anatomy **v1.8.14** `inspect-quality`, `inspect-coverage`, `revise-quality` and `revise-incorporation`
+   on it (checkpointed to Drive; set `JUDGE_MODEL`/`JUDGE_SETTINGS` to the paper's quality judge);
+3. exports the outputs to `TaskC/measures/<MODEL>.json` (**private**: verdicts; `taskc_export_measures.py`);
+4. builds the items (`build_items.py`): `TaskC/site/items.json` and the private `TaskC/private/key.json`.
+
+Every doubt candidate, check and revision whose anchor is in a study window becomes an item (checks whose target the
+judge could not settle and revisions without a prior or revised claim are listed in the key as excluded). Segments are
+numbered by their position in the whole trace; an item shows the 30 segments before its anchor, more when its target
+or earlier checks lie further back; a doubt item shows the reasoning up to ~800 tokens after it (at least to the
+judge's response). Per domain: one practice item of each type from a different window (block 0), then doubt and check
+items mixed in blocks of 12, then revision items. Problem text from the trace, gold answer from `benchmark.csv`.
+
+Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
+practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real
+assignments (below).
+
 ## Replacing the data
 
 * **items.json** — copy the real file to `data/items.json` (format: Section 8.1 of the build specification). Check it:
@@ -92,7 +120,7 @@ answer is in `items.json` itself (the site only shows it at step 3); a determine
   node trace-task-c/tools/validate.js trace-task-c/data/items.json
   ```
 
-  It prints the counts and the block order per domain (84 scored items in 7 blocks of 12 per domain) or a readable error
+  It prints the counts and the block order per domain or a readable error
   naming the item and the missing field; the site shows the same errors. Change `items_version` whenever the content
   changes: exports carry it and the SHA-256 of the file as loaded.
 * **assignments.json** — never write access codes in plain text. Run
@@ -173,7 +201,10 @@ Enter the admin code; *Load from server* (or *Load export files…*); choose *St
 ```bash
 node trace-task-c/tests/core.test.js     # validation, block order for 84 items, stage rules, adjudication and gold
 node trace-task-c/tests/e2e.js           # acceptance checklist in headless Chromium (needs playwright)
+python3 trace-task-c/tests/build_items_test.py   # items from a synthetic measures file
 ```
+
+The tests use `data/demo/` (the e2e server points `config.js` there), so they pass whatever `data/items.json` holds.
 
 `e2e.js` runs DEMO1 through the practice (staged reveal, feedback = practice key, export valid), DEMO2 in test mode
 (reload mid-item resumes locked, “no” ends items with nulls), both annotators' exports through the blind adjudication
