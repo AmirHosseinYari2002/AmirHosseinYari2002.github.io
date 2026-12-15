@@ -16,7 +16,9 @@
  *   Events     — append-only history (every submit stores the full payload)
  *   AdjItems    — the frozen adjudication set: per window, the CUTs both annotators made (fixed) and the disputed
  *                positions (made by only one annotator), under random ids. Who made a disputed CUT is NOT stored here
- *                and is never sent to the adjudicator. A new snapshot replaces the old one only before any decision.
+ *                and is never sent to the adjudicator. Rows are only appended. Each prepare writes a snapshot of some
+ *                windows; a window belongs to the latest snapshot holding it, and a window whose snapshot has a
+ *                decision cannot be prepared again (windows added later get a snapshot of their own).
  *   Adjudications — append-only decisions of the adjudicator(s): cut / no_cut / ambiguous, reason, note. The latest
  *                row per (snapshot, adjudicator, dispute) is the current decision.
  *   Corrections — append-only researcher corrections. Every save or revert adds one row with the corrected
@@ -188,32 +190,54 @@ function event_(who, ds, itemId, action, status, nCuts, nFlags, payload) {
 }
 
 // ---------------- adjudication ----------------
-function activeSnapshot_(ds) {
-  const items = rows_('AdjItems').filter(function (x) { return x.dataset_id === ds; });
-  if (!items.length) return null;
-  const sid = items.map(function (x) { return String(x.snapshot_id); }).sort().pop();
-  return { snapshot_id: sid, items: items.filter(function (x) { return String(x.snapshot_id) === sid; }) };
+// The adjudication set can grow: every "prepare" writes a new snapshot holding some windows. A window belongs to the
+// LATEST snapshot that contains it. A window whose snapshot already has a decision can never be moved again, so
+// decisions always refer to exactly the positions the adjudicator saw; windows added later (e.g. a supplementary
+// set) get their own snapshot and leave every earlier snapshot and decision untouched.
+function adjState_(ds) {
+  const rows = rows_('AdjItems').filter(function (x) { return x.dataset_id === ds; });
+  const cur = {}, snaps = {};
+  rows.forEach(function (x) {
+    const sid = String(x.snapshot_id), id = String(x.item_id);
+    snaps[sid] = snaps[sid] || { snapshot_id: sid, created_at: String(x.created_at), source: x.source, items: [] };
+    snaps[sid].items.push(id);
+    if (!cur[id] || String(cur[id].snapshot_id) <= sid) cur[id] = x;      // later snapshot wins
+  });
+  const decs = rows_('Adjudications').filter(function (x) { return x.dataset_id === ds; });
+  const decided = {};
+  decs.forEach(function (x) { decided[String(x.snapshot_id)] = (decided[String(x.snapshot_id)] || 0) + 1; });
+  const items = Object.keys(cur).map(function (id) { return cur[id]; })
+    .sort(function (p, q) { return String(p.snapshot_id) < String(q.snapshot_id) ? -1 : String(p.snapshot_id) > String(q.snapshot_id) ? 1 : (p._row - q._row); });
+  const current = {}; items.forEach(function (x) { current[String(x.item_id)] = String(x.snapshot_id); });
+  const latest = Object.keys(snaps).sort().pop() || null;
+  return { items: items, current: current, decided: decided, latest: latest, decisions: decs,
+    snapshots: Object.keys(snaps).sort().map(function (k) { const s = snaps[k];
+      return { snapshot_id: k, created_at: s.created_at, source: s.source, n_windows: s.items.length,
+        n_current: s.items.filter(function (id) { return current[id] === k; }).length, n_decisions: decided[k] || 0 }; }) };
+}
+function adjItemOut_(x) {
+  return { item_id: String(x.item_id), snapshot_id: String(x.snapshot_id), agreed: JSON.parse(x.agreed_json || '[]'), disputes: JSON.parse(x.disputes_json || '[]'), source: x.source };
 }
 function adjLoad_(who, ds) {
-  const snap = activeSnapshot_(ds);
-  if (!snap) return { ok: true, snapshot_id: null, items: [], decisions: {} };
+  const st = adjState_(ds);
+  if (!st.items.length) return { ok: true, snapshot_id: null, items: [], decisions: {} };
   const dec = {};
-  rows_('Adjudications').forEach(function (x) {
-    if (x.dataset_id === ds && String(x.snapshot_id) === snap.snapshot_id && normEmail_(x.adjudicator_id) === who.annotator_id)
+  st.decisions.forEach(function (x) {
+    if (st.current[String(x.item_id)] === String(x.snapshot_id) && normEmail_(x.adjudicator_id) === who.annotator_id)
       dec[x.dispute_id] = { decision: x.decision, reason: x.reason, note: x.note, server_ts: x.server_ts };   // later rows win
   });
-  return { ok: true, snapshot_id: snap.snapshot_id, decisions: dec, items: snap.items.map(function (x) {
-    return { item_id: String(x.item_id), agreed: JSON.parse(x.agreed_json || '[]'), disputes: JSON.parse(x.disputes_json || '[]') }; }) };
+  return { ok: true, snapshot_id: st.latest, decisions: dec, items: st.items.map(function (x) { const o = adjItemOut_(x); delete o.source; return o; }) };
 }
 function adjDecide_(who, ds, body) {
-  const snap = activeSnapshot_(ds);
-  if (!snap || String(body.snapshot_id) !== snap.snapshot_id) return { ok: false, error: 'snapshot_changed' };
+  const st = adjState_(ds), itemId = String(body.item_id);
+  const sid = st.current[itemId];
+  if (!sid || String(body.snapshot_id) !== sid) return { ok: false, error: 'snapshot_changed' };
   const decision = String(body.decision || '');
   if (['cut', 'no_cut', 'ambiguous'].indexOf(decision) < 0) return { ok: false, error: 'bad_decision' };
-  const it = snap.items.filter(function (x) { return String(x.item_id) === String(body.item_id); })[0];
+  const it = st.items.filter(function (x) { return String(x.item_id) === itemId; })[0];
   const d = it && JSON.parse(it.disputes_json || '[]').filter(function (x) { return x.id === String(body.dispute_id); })[0];
   if (!d) return { ok: false, error: 'not_found' };
-  writeRow_('Adjudications', { server_ts: now_(), snapshot_id: snap.snapshot_id, dataset_id: ds, item_id: String(body.item_id), dispute_id: d.id,
+  writeRow_('Adjudications', { server_ts: now_(), snapshot_id: sid, dataset_id: ds, item_id: itemId, dispute_id: d.id,
     position: d.pos, adjudicator_id: who.annotator_id, decision: decision, reason: String(body.reason || '').slice(0, 80), note: String(body.note || '').slice(0, 2000) });
   return { ok: true, server_ts: now_() };
 }
@@ -283,26 +307,29 @@ function admin_(body) {
     return { ok: true, revision: prev.length + 1 };
   }
   if (a === 'admin_adj_prepare') {
-    // Freeze the disputed positions (computed by the researcher page from the final annotations). Refused once any
-    // decision exists for the current snapshot, so decisions always refer to the set the adjudicator saw.
-    const snap = activeSnapshot_(ds);
-    if (snap && rows_('Adjudications').some(function (x) { return x.dataset_id === ds && String(x.snapshot_id) === snap.snapshot_id; }))
-      return { ok: false, error: 'has_decisions' };
-    const items = body.items || [], sid = now_();
+    // Freeze the disputed positions of some windows (computed by the researcher page from the final annotations) as a
+    // new snapshot. Refused for any window whose current snapshot already has a decision, so decisions always refer to
+    // the set the adjudicator saw. Windows not in the request keep their current snapshot.
+    const st = adjState_(ds), items = body.items || [], sid = now_();
     if (!items.length) return { ok: false, error: 'no_items' };
+    const locked = items.map(function (it) { return String(it.item_id); }).filter(function (id) { return st.current[id] && st.decided[st.current[id]]; });
+    if (locked.length) return { ok: false, error: 'has_decisions', items: locked };
+    if (st.latest && sid <= st.latest) return { ok: false, error: 'retry' };
     items.forEach(function (it) {
       writeRow_('AdjItems', { snapshot_id: sid, created_at: sid, dataset_id: ds, item_id: String(it.item_id),
         agreed_json: JSON.stringify((it.agreed || []).map(Number)), disputes_json: JSON.stringify((it.disputes || []).map(function (d) { return { id: String(d.id), pos: Number(d.pos) }; })),
         source: String(body.source || '') });
     });
-    return { ok: true, snapshot_id: sid };
+    return { ok: true, snapshot_id: sid, windows: items.length };
   }
   if (a === 'admin_adj_status') {
-    const snap = activeSnapshot_(ds);
-    return { ok: true, snapshot_id: snap ? snap.snapshot_id : null,
-      items: snap ? snap.items.map(function (x) { return { item_id: String(x.item_id), agreed: JSON.parse(x.agreed_json || '[]'), disputes: JSON.parse(x.disputes_json || '[]'), source: x.source }; }) : [],
-      decisions: rows_('Adjudications').filter(function (x) { return x.dataset_id === ds && snap && String(x.snapshot_id) === snap.snapshot_id; }).map(function (x) {
-        return { server_ts: x.server_ts, item_id: String(x.item_id), dispute_id: x.dispute_id, position: Number(x.position), adjudicator_id: normEmail_(x.adjudicator_id), decision: x.decision, reason: x.reason, note: x.note }; }) };
+    // Every window's current snapshot, the decisions on it, and a summary of all snapshots (older ones included).
+    const st = adjState_(ds);
+    return { ok: true, snapshot_id: st.latest, snapshots: st.snapshots,
+      locked: Object.keys(st.current).filter(function (id) { return st.decided[st.current[id]]; }),
+      items: st.items.map(adjItemOut_),
+      decisions: st.decisions.filter(function (x) { return st.current[String(x.item_id)] === String(x.snapshot_id); }).map(function (x) {
+        return { server_ts: x.server_ts, snapshot_id: String(x.snapshot_id), item_id: String(x.item_id), dispute_id: x.dispute_id, position: Number(x.position), adjudicator_id: normEmail_(x.adjudicator_id), decision: x.decision, reason: x.reason, note: x.note }; }) };
   }
   if (a === 'admin_corrections') {
     // The full, append-only correction history of this dataset (oldest first).

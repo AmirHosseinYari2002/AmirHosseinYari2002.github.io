@@ -1,0 +1,17 @@
+{
+ "_note": "Window sets for the researcher page. 'main' = the preregistered study windows (all agreement and validation figures). Supplementary sets were added later for a targeted analysis; they are reported separately and never pooled with the main set.",
+ "supplementary": {
+  "S1": {
+   "label": "Supplementary set S1",
+   "added": "2026-12-15",
+   "items": [
+    "W375",
+    "W371",
+    "W628",
+    "W482",
+    "W530",
+    "W102"
+   ]
+  }
+ }
+}

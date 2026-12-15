@@ -10,6 +10,7 @@ researcher page exports one file per annotator in exactly the format Part B read
 | `adjudicate.html` | Adjudicator page: blind decisions on the disputed boundaries (see *Adjudication* below) |
 | `admin.html` | Researcher page: add annotators and their slot, progress, workload & cost estimate, reopen a window, export `A1.json`, `A2.json`, … |
 | `data/items.json`, `data/assignments.json` | Copied from `TaskA/platform/` (written by Part A); `assignments.json` gives both annotators A1's order (see below). Nothing that un-blinds an item is here |
+| `data/sets.json` | Supplementary window sets (see *Supplementary set S1*): the researcher page reports them apart from the main set |
 | `config.js` | Backend URL, contact email, dry-run banner |
 | `backend/Code.gs` | Google Apps Script backend (Google Sheet: Annotators, Windows, Events, Corrections) |
 
@@ -55,6 +56,14 @@ its own random order before). This lets inter-annotator agreement grow window by
 submitted stays submitted, and A2 continues with the first window of the shared order that is not submitted yet.
 Report this deviation from the per-annotator random order with the study design.
 
+**Supplementary set S1 (2026-12-15):** 6 windows (W375, W371, W628, W482, W530, W102), one per model, two per domain, on
+problems not used before, were appended at the end of the shared order for a targeted analysis. They were selected,
+not sampled, so they are **reported separately and never pooled** with the 36 main windows: the researcher page computes
+agreement on the main set by default (*Windows: main set*), S1 on its own, and downloads `gold.json` (main set) and
+`gold_S1.json` separately. The main windows, their order and every saved annotation are unchanged; `data/sets.json`
+lists S1. The private key of S1 is `TaskA/private/key_S1.csv` (written by section 6c of the judge-study notebook, never
+copied here); `key.csv` and Part B are unchanged.
+
 ## Backend
 
 1. Open the Google Sheet behind the web app → Extensions → Apps Script. Replace the code with `backend/Code.gs`.
@@ -99,10 +108,17 @@ Report this deviation from the per-annotator random order with the study design.
     corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a
     random id (sheet `AdjItems`). The adjudicator never sees who made a CUT, nor anything from the LLM judges.
   * For each disputed position the adjudicator chooses *Cut*, *No cut* or *Ambiguous* with a reason (and an optional
-    note). Decisions are appended to the `Adjudications` sheet; the latest per position counts. The set can be prepared
-    again only until the first decision is saved.
+    note). Decisions are appended to the `Adjudications` sheet; the latest per position counts. A window can be
+    prepared again only until the first decision on it is saved.
+  * Windows added later (S1) are adjudicated the same way: **Prepare adjudication** then takes only the windows that are
+    not in the set yet (both annotators must have submitted them; the others can be prepared later) and stores them as
+    a new snapshot. A window belongs to the latest snapshot holding it; a window whose snapshot has a decision is never
+    prepared again, so the 36 adjudicated windows and their decisions stay exactly as they are. The adjudicator sees
+    the new windows at the end of the list. Needs the updated `backend/Code.gs` (Deploy → Manage deployments → Edit →
+    New version); the existing sheets are read as they are.
   * The researcher page shows progress per adjudicator and, with two adjudicators, their agreement (percentage and
-    Cohen's κ, cut vs not cut). **Download gold segmentation** gives `gold.json` in the Part B format: the fixed CUTs
+    Cohen's κ, cut vs not cut). **Download gold segmentation** (choose *Windows*: main set or S1) gives `gold.json`
+    or `gold_S1.json` in the Part B format: the fixed CUTs
     plus the positions decided *Cut* (ambiguous: no CUT by default, or CUT); **Download adjudication log** gives every
     decision. Annotators' records and corrections are never changed.
 * *Download every record* gives an archive of the dataset (drafts, timestamps, window SHA-1s that
