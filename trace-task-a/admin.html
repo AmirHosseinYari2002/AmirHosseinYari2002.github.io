@@ -101,11 +101,11 @@
     <div id="rvOut"></div>
 
     <h2>Adjudication</h2>
-    <p class="muted small">Resolves the boundaries on which the two annotators still disagree, by a blind adjudicator. <b>Prepare</b> freezes the set from the annotators' final segmentations (submissions with your corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a random id. The adjudicator (added under Annotators with the role <i>Adjudicator</i>) signs in on <a href="adjudicate.html">adjudicate.html</a>, sees each window with the fixed CUTs and the disputed positions, but never who made a CUT or anything from the judges, and decides <i>Cut</i>, <i>No cut</i> or <i>Ambiguous</i> with a reason. Decisions are stored append-only in their own sheet; the annotators' records and your corrections are never changed. Windows can be prepared again only until the first decision on them is saved. Windows added later (a supplementary set) are prepared on their own as a new snapshot; windows with decisions and their decisions are never changed.</p>
+    <p class="muted small">Resolves the boundaries on which the two annotators still disagree, by a blind adjudicator. <b>Prepare</b> freezes the set from the annotators' final segmentations (submissions with your corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a random id. The adjudicator (added under Annotators with the role <i>Adjudicator</i>) signs in on <a href="adjudicate.html">adjudicate.html</a>, sees each window with the fixed CUTs and the disputed positions, but never who made a CUT or anything from the judges, and decides <i>Cut</i>, <i>No cut</i> or <i>Ambiguous</i> with a reason. Decisions are stored append-only in their own sheet; the annotators' records and your corrections are never changed. Windows can be prepared again only until the first decision on them is saved. Windows submitted after an earlier preparation are added by preparing again (a new snapshot); windows that already have decisions, and their decisions, are never changed. The totals and the gold file always cover every study window.</p>
     <div class="agr-box">
       <div class="agr-row"><button type="button" class="btn sm" id="adjPrepare">Prepare adjudication</button> <span class="small muted" id="adjPrepHint"></span> <button type="button" class="link small" id="adjReload">Reload</button></div>
       <div class="small" id="adjInfo"></div>
-      <div class="agr-row"><label class="small">Gold from adjudicator <select id="adjWho" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"></select></label> <label class="small">Windows <select id="adjSet" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"></select></label> <label class="small">Ambiguous positions <select id="adjAmb" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"><option value="drop">no CUT (default)</option><option value="cut">CUT</option></select></label>
+      <div class="agr-row"><label class="small">Gold from adjudicator <select id="adjWho" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"></select></label> <label class="small">Ambiguous positions <select id="adjAmb" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"><option value="drop">no CUT (default)</option><option value="cut">CUT</option></select></label>
         <button type="button" class="btn sm" id="adjGold" disabled>Download gold segmentation (gold.json)</button> <button type="button" class="link small" id="adjLog" disabled>Download adjudication log</button></div>
     </div>
     <div id="adjOut"></div>
@@ -117,7 +117,6 @@
       <div class="agr-row"><input type="file" id="refFiles" multiple accept=".jsonl,.csv,text/csv,application/json"> <button type="button" class="link small" id="refForget">Forget loaded judges</button></div>
       <div class="small" id="refInfo"></div>
       <div class="agr-row"><b class="small">Data:</b> <label class="small"><input type="radio" name="agrData" value="corr" checked> with researcher corrections (your correction where one exists, otherwise the submission)</label> <label class="small"><input type="radio" name="agrData" value="orig"> annotators' original submissions only</label></div>
-      <div class="agr-row" id="agrSetRow" hidden></div>
       <div class="agr-row" id="agrAnn"></div>
       <div class="agr-row" id="agrJudges"></div>
       <div class="agr-row"><label class="small"><input type="checkbox" id="agrAuto"> Refresh automatically every 2 minutes</label> <button type="button" class="btn sm" id="agrRun">Recompute now</button> <button type="button" class="link small" id="agrDl" disabled>Download all metrics (JSON)</button></div>
@@ -181,7 +180,7 @@
     try { const b = await crypto.subtle.digest(algo, new TextEncoder().encode(str)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
     catch (e) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return 'fnv' + (h >>> 0).toString(16); }
   }
-  const D = { items: [], byId: {}, assign: {}, id: '', sets: {} };
+  const D = { items: [], byId: {}, assign: {}, id: '' };
   let last = null;
 
   function msg(kind, html) { const m = $('msg'); m.className = 'note' + (kind ? ' ' + kind : ''); m.innerHTML = html; m.hidden = false; }
@@ -193,12 +192,6 @@
   }
   const slots = () => Object.keys(D.assign);
   const studyIds = () => D.items.filter(i => !i.practice).map(i => i.item_id);   // every window annotators see
-  // data/sets.json: supplementary sets (added later for a targeted analysis) are reported on their own and are never
-  // pooled with the main (preregistered) windows in agreement figures or in the gold file.
-  const suppIds = () => new Set([].concat(...Object.values(D.sets).map(s => s.items || [])));
-  const mainIds = () => { const x = suppIds(); return studyIds().filter(id => !x.has(id)); };
-  const setIds = name => name === 'all' ? studyIds() : name && D.sets[name] ? studyIds().filter(id => D.sets[name].items.includes(id)) : mainIds();
-  const setLabel = name => name === 'all' ? 'all windows' : name && D.sets[name] ? (D.sets[name].label || name) : 'main set';
   const min = ms => (Math.round((ms || 0) / 6000) / 10);
   const median = a => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const slotOptions = (cur) => '<option value="">— none —</option>' + slots().map(s => '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
@@ -265,12 +258,6 @@
   async function loadData() {
     const [items, assign] = await Promise.all([fetch('data/items.json', { cache: 'no-cache' }).then(r => r.json()), fetch('data/assignments.json', { cache: 'no-cache' }).then(r => r.json())]);
     D.items = items; D.assign = assign; items.forEach(i => { D.byId[i.item_id] = i; });
-    try { const sj = await fetch('data/sets.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}); D.sets = (sj && sj.supplementary) || {}; } catch (e) { D.sets = {}; }
-    const setOpts = '<option value="main">main set (' + mainIds().length + ')</option>' + Object.keys(D.sets).map(k => '<option value="' + esc(k) + '">' + esc(setLabel(k)) + ' (' + setIds(k).length + ')</option>').join('');
-    $('adjSet').innerHTML = setOpts + (Object.keys(D.sets).length ? '<option value="all">all windows (' + studyIds().length + ')</option>' : '');
-    $('agrSetRow').hidden = !Object.keys(D.sets).length;
-    $('agrSetRow').innerHTML = '<b class="small">Windows:</b> <label class="small"><input type="radio" name="agrSet" value="main" checked> main set (' + mainIds().length + ', preregistered figures)</label>' +
-      Object.keys(D.sets).map(k => ' <label class="small"><input type="radio" name="agrSet" value="' + esc(k) + '"> ' + esc(setLabel(k)) + ' (' + setIds(k).length + ', reported separately)</label>').join('');
     D.id = CFG.datasetId || (await digest('SHA-256', JSON.stringify([items.map(i => [i.item_id, i.window_text]), assign]))).slice(0, 16);
     const nP = items.filter(i => i.practice).length;
     $('dataFacts').innerHTML = '<span>Dataset <code class="k">' + esc(D.id) + '</code></span><span><b>' + (items.length - nP) + '</b> windows per annotator</span>' + (nP ? '<span class="muted">' + nP + ' practice items in the files are not shown (the warm-up replaces them)</span>' : '') + '<span>Slots: <b>' + esc(slots().join(', ')) + '</b></span>' + (CFG.dryRun ? '<span><b>dry run</b></span>' : '');
@@ -607,7 +594,7 @@
     const snaps = S.snapshots || [{ snapshot_id: S.snapshot_id, n_current: S.items.length, source: S.items[0] && S.items[0].source }];
     const pend = adjPending();
     $('adjPrepHint').textContent = pend.length ? pend.length + ' window(s) not in the set yet' + (pend.length < 8 ? ': ' + pend.join(', ') : '') : 'every window is in the set';
-    $('adjInfo').innerHTML = '<b>' + S.items.length + '</b> windows, <b>' + nAgreed + '</b> agreed CUTs (fixed), <b>' + all.length + '</b> disputed positions, in ' + snaps.filter(x => x.n_current).length + ' snapshot(s): ' +
+    $('adjInfo').innerHTML = '<b>' + S.items.length + '</b> of ' + studyIds().length + ' study windows, <b>' + nAgreed + '</b> agreed CUTs (fixed), <b>' + all.length + '</b> disputed positions, in ' + snaps.filter(x => x.n_current).length + ' snapshot(s): ' +
       snaps.filter(x => x.n_current).map(x => esc(String(x.snapshot_id).slice(0, 16).replace('T', ' ')) + ' UTC (' + x.n_current + ' windows' + (x.n_decisions != null ? ', ' + (x.n_decisions ? x.n_decisions + ' decision rows, locked' : 'no decision yet') : '') + ')').join('; ') + '.';
     let h = '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Cut</th><th>No cut</th><th>Ambiguous</th><th>Without reason</th><th>Last decision</th></tr></thead><tbody>' +
       who.map(w => { const m = D2[w] || {}, v = Object.values(m), c = k => v.filter(x => x.decision === k).length, lastTs = v.reduce((t, x) => x.server_ts > t ? x.server_ts : t, '');
@@ -656,15 +643,15 @@
   });
   $('adjGold').addEventListener('click', async () => {
     await loadAdj(); const S = ADJ.status, w = $('adjWho').value, D2 = (adjDecisions()[w] || {}), amb = $('adjAmb').value;
-    const setName = $('adjSet').value || 'main', inSet = new Set(setIds(setName));
+    const inSet = new Set(studyIds());
     const absent = Array.from(inSet).filter(id => !S.items.some(it => it.item_id === id));
-    if (absent.length && !confirm(absent.length + ' window(s) of the ' + setLabel(setName) + ' are not in the adjudication set yet and will be missing from the file: ' + absent.join(', ') + '. Download anyway?')) return;
+    if (absent.length && !confirm(absent.length + ' study window(s) are not in the adjudication set yet and will be missing from the file: ' + absent.join(', ') + '. Download anyway?')) return;
     const undecided = [], gold = S.items.filter(it => inSet.has(it.item_id)).map(it => { const cuts = it.agreed.slice();
       it.disputes.forEach(d => { const x = D2[d.id]; if (!x) undecided.push(it.item_id + '@' + d.pos); else if (x.decision === 'cut' || (x.decision === 'ambiguous' && amb === 'cut')) cuts.push(d.pos); });
       return { item_id: it.item_id, cuts: cuts.sort((a, b) => a - b) }; });
     if (undecided.length && !confirm(undecided.length + ' disputed position(s) are not decided yet by ' + w + '; they will be left without a CUT. Download anyway?')) return;
     const order = reviewIds(); gold.sort((a, b) => order.indexOf(a.item_id) - order.indexOf(b.item_id));
-    download(setName === 'main' ? 'gold.json' : 'gold_' + setName + '.json', gold);
+    download('gold.json', gold);
   });
   $('adjLog').addEventListener('click', async () => { await loadAdj(); download('taskA_adjudication_' + D.id + '_' + new Date().toISOString().slice(0, 10) + '.json', { dataset_id: D.id, downloaded_at: new Date().toISOString(), ambiguous_rule: $('adjAmb').value, status: ADJ.status }); });
   // ---------------- agreement (live) ----------------
@@ -701,8 +688,8 @@
     const keyFs = texts.filter(f => /\.csv$/i.test(f.name)), judgeF = texts.filter(f => /\.jsonl$/i.test(f.name));
     const next = REF ? JSON.parse(JSON.stringify(REF)) : { meta: {}, codes: {}, judges: {} };
     const problems = [];
-    // key files: key.csv (main set) and, for a supplementary set, its own key (e.g. key_S1.csv); they are merged.
-    // Judge files with the same name (the main file and the set's file of one judge) are merged too.
+    // key files: normally one key.csv; several key files are merged (rows by item_id), and judge files with the
+    // same name are merged too (records by trace code).
     for (const keyF of keyFs) {
       const rows = parseCsv(keyF.text);
       if (!rows.length || !('char_start' in rows[0]) || !('window_sha1' in rows[0])) { msg('err', esc(keyF.name) + ' is not a Task A key (key.csv).'); return; }
@@ -733,7 +720,7 @@
   $('refForget').addEventListener('click', () => { REF = null; saveRefs(); runAgreement(); });
   $('agrRun').addEventListener('click', () => runAgreement());
   $('agrAuto').addEventListener('change', e => { clearInterval(agrTimer); agrTimer = e.target.checked ? setInterval(() => { load(); }, 120000) : null; });
-  document.addEventListener('change', e => { if (e.target.closest('[data-agra],[data-agrj],input[name="agrData"],input[name="agrSet"]')) runAgreement(); });
+  document.addEventListener('change', e => { if (e.target.closest('[data-agra],[data-agrj],input[name="agrData"]')) runAgreement(); });
   $('agrDl').addEventListener('click', () => { if (AGR) download('taskA_agreement_' + D.id + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json', AGR); });
 
   function renderAgrAnnotators() {
@@ -767,7 +754,7 @@
             const cs = cor.filter(c => c.annotator_id === who.annotator_id && c.item_id === id).sort((a, b) => a.revision - b.revision), c = cs[cs.length - 1];
             if (c && c.action === 'correct' && String(c.original_version) === String(w.version)) { H[sl][id] = MX.snapUnits(D.byId[id], c.cuts); nCorr++; } }); });
       }
-      const setName = (document.querySelector('input[name="agrSet"]:checked') || {}).value || 'main', SET = setIds(setName);
+      const SET = studyIds();
       const names = Object.keys(H), total = SET.length;
       if (names.length < 2) { st.innerHTML = 'Select at least two annotators with submitted windows.'; $('agrOut').innerHTML = ''; agrBusy = false; if (agrAgain) { agrAgain = false; runAgreement(); } return; }
       const ids = SET.filter(id => names.every(a => H[a][id]));
@@ -778,10 +765,9 @@
       st.innerHTML = 'Computing on ' + ids.length + ' windows…';
       await new Promise(res => setTimeout(res, 20));
       AGR = computeAgreement(H, J, ids, meta, { flagged: Array.from(flagged), seconds, total });
-      AGR.window_set = setName === 'main' ? 'main' : setName; AGR.window_set_label = setLabel(setName);
       renderAgreement(AGR); $('agrDl').disabled = false;
       st.className = 'note' + (ids.length < total ? ' warn' : '');
-      st.innerHTML = (setName !== 'main' ? '<b>' + esc(setLabel(setName)) + '</b> (supplementary windows, reported separately and never pooled with the main set). ' : Object.keys(D.sets).length ? '<b>Main set.</b> ' : '') + (useCorr ? (corrMissing ? '<b>Original submissions</b> (the backend does not store corrections yet: deploy the updated Code.gs). ' : '<b>With researcher corrections:</b> ' + nCorr + ' annotator window(s) corrected. ') : '<b>Original submissions only.</b> ') + (ids.length < total ? '<b>Provisional:</b> ' : '<b>Complete:</b> ') + ids.length + ' of ' + total + ' windows submitted by all of ' + names.map(esc).join(', ') +
+      st.innerHTML = (useCorr ? (corrMissing ? '<b>Original submissions</b> (the backend does not store corrections yet: deploy the updated Code.gs). ' : '<b>With researcher corrections:</b> ' + nCorr + ' annotator window(s) corrected. ') : '<b>Original submissions only.</b> ') + (ids.length < total ? '<b>Provisional:</b> ' : '<b>Complete:</b> ') + ids.length + ' of ' + total + ' windows submitted by all of ' + names.map(esc).join(', ') +
         '. ' + (Object.keys(J).length ? Object.keys(J).length + ' judge(s) compared.' : 'Load the key and judge files above to see human–LLM agreement.') + ' Computed ' + new Date().toLocaleTimeString() + '.';
     } catch (err) { st.className = 'note err'; st.innerHTML = 'Could not compute agreement: ' + esc(err.message); }
     agrBusy = false;
