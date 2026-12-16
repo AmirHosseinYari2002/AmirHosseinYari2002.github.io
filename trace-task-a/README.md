@@ -126,7 +126,13 @@ human–LLM agreement) covers all 42. The first 36 windows, their order and ever
   chance floor, preregistered verdicts, judge non-inferiority J1 and per-model check J2, Alternative Annotator Test,
   strata, model-ranking Spearman ρ); it reproduces the notebook's values to floating-point precision, except that
   bootstrap CIs and the chance floor use a different random-number generator (third-decimal differences).
-  Report the numbers Part B prints. For human–LLM agreement, load `TaskA/private/key.csv` and
+  Report the numbers Part B prints.
+  **Human–LLM agreement is computed only against the adjudicated gold**, never against the annotators or their
+  average: each judge is scored on the windows whose disputed positions the selected adjudicator has all decided (the
+  gold is built exactly like `gold.json`, same ambiguous rule), with κ_B, π_B, α, B, F1, precision/recall within 3
+  units, Pk, WindowDiff, edit breakdown, B by model and the model-ranking ρ against the gold. Judges are ranked by κ_B
+  vs gold, with a paired-bootstrap CI of the gap to the best judge. Each annotator against the same gold is shown
+  for reference only (the gold contains every CUT both annotators made). To load the judges, use `TaskA/private/key.csv` and
   `TaskA/judges/*.jsonl` with the file picker: they are read and kept only in that browser (checked against the
   window SHA-1s), never uploaded and never part of this site.
 

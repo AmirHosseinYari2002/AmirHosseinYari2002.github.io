@@ -448,6 +448,47 @@
     return { rows, detail };
   }
 
+  // ---------------------------------------------------------------- human-LLM agreement against the GOLD
+  // G: {item: units} = adjudicated gold; J: {judge: {item: units}}; refs: {name: {item: units}} (e.g. each annotator,
+  // shown for reference only); ids: adjudicated windows every judge covers. The gold is the reference segmentation:
+  // precision = judge boundaries matched (within TOL_UNITS) / judge boundaries; recall = matched / gold boundaries;
+  // spurious = judge only, missed = gold only. Judges are ranked by kappa_B against the gold; the paired bootstrap gives
+  // the 95% CI of (best judge - judge), so a judge whose CI includes 0 is not distinguishable from the best.
+  function judgesVsGold(G, J, ids, items, BI, meta, refs) {
+    const nu = sum(ids.map(i => items[i].n_units)), densG = 100 * sum(ids.map(i => G[i].length)) / nu;
+    function score(name, S, kind) {
+      const P = parts(S, G, ids, items), st = statsFrom(P), na = sum(P.map(r => r.na)), nb = sum(P.map(r => r.nb)), mk = sum(P.map(r => r.mk));
+      const errs = { match: 0, near: 0, spurious: 0, missed: 0 };
+      ids.forEach(i => { const e = editCounts(S[i], G[i], items[i].n_units); Object.keys(errs).forEach(k => { errs[k] += e[k]; }); });
+      let byModel = null;
+      if (meta) { const g = {}; P.forEach(r => { const mc = (meta[r.item_id] || {}).model_code; if (mc) (g[mc] = g[mc] || []).push(r.B); });
+        byModel = {}; Object.keys(g).sort().forEach(mc => { byModel[mc] = mean(g[mc]); }); }
+      return { name, kind, P, row: { judge: name, kind, kappa_B: st.kappa_B, kappa_B_ci: ci(boot(P, 'kappa_B', BI)), pi_B: piB(S, G, ids, items),
+        alpha_exact: st.alpha_exact, B: st.B, B_ci: ci(boot(P, 'B', BI)), F1_exact: st.F1_exact, F1_tol: st.F1_tol, F1_tol_ci: ci(boot(P, 'F1_tol', BI)),
+        precision_tol: na ? mk / na : NaN, recall_tol: nb ? mk / nb : NaN, Pk: st.Pk, WindowDiff: st.WindowDiff,
+        density: 100 * na / nu, density_gold: densG, edits: errs, by_model: byModel } };
+    }
+    const js = Object.keys(J).map(n => score(n, J[n], 'judge')).sort((a, b) => b.row.kappa_B - a.row.kappa_B);
+    const best = js[0];
+    js.forEach(x => {
+      if (x === best) { x.row.diff_from_best = 0; x.row.diff_from_best_ci = [0, 0]; x.row.best = true; return; }
+      const d = BI.map(row => statsFrom(take(best.P, row)).kappa_B - statsFrom(take(x.P, row)).kappa_B);
+      x.row.diff_from_best = best.row.kappa_B - x.row.kappa_B; x.row.diff_from_best_ci = ci(d); x.row.best = false;
+    });
+    const rs = Object.keys(refs || {}).map(n => score(n, refs[n], 'reference'));
+    let ranking = null;
+    if (meta) {
+      const byM = {};
+      ids.forEach(i => { const m = meta[i]; if (!m) return; const n = items[i].n_units, r = (byM[m.model_code] = byM[m.model_code] || { gold: [], j: {} });
+        r.gold.push(100 * G[i].length / n); Object.keys(J).forEach(j => { (r.j[j] = r.j[j] || []).push(100 * J[j][i].length / n); }); });
+      const models = Object.keys(byM).sort(), dens = models.map(mc => ({ model_code: mc, gold: mean(byM[mc].gold) }));
+      Object.keys(J).forEach(j => dens.forEach(d => { d[j] = mean(byM[d.model_code].j[j]); }));
+      const rho = {}; Object.keys(J).forEach(j => { rho[j] = models.length > 1 ? spearman(dens.map(d => d.gold), dens.map(d => d[j])) : NaN; });
+      ranking = { dens, rho };
+    }
+    return { windows: ids.length, rows: js.map(x => x.row), references: rs.map(x => x.row), ranking };
+  }
+
   // ---------------------------------------------------------------- B5: strata and model ranking
   function stratumTable(sx, sy, ids, items, meta, label) {
     const rows = [], Bs = ids.map(i => ({ item_id: i, B: B(sx[i], sy[i], items[i].n_units) }));
@@ -478,5 +519,5 @@
   return { SEED, TOL_UNITS, N_BOOT, PREREG, rng, snapUnits, masses, boundaryStats, B, editCounts, match, pk, windowDiff,
     parts, statsFrom, multiAgreement, piB, alphaNominal, bootIdx, boot, ci, lower1, percentile, chanceFloor,
     wilcoxon, kruskal, spearman, byFdr, tCdf, normCdf, chi2Sf,
-    humanReliability, altTest, consensusPR, judgesVsHumans, stratumTable, modelRanking };
+    humanReliability, altTest, consensusPR, judgesVsHumans, judgesVsGold, stratumTable, modelRanking };
 }));
