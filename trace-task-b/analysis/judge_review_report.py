@@ -169,7 +169,7 @@ H.append("<h2>How to read the window pages</h2><p>Each row is one segment of the
 
 H.append("<h2>Judges</h2><table><tr><th>judge</th><th>model</th><th>settings</th><th class='n'>labelled (of 947)</th>" +
          "".join(f"<th class='n'>{l.title()}</th>" for l in L) +
-         "<th class='n'>requests</th><th class='n'>input tok</th><th class='n'>output tok</th><th class='n'>of which thinking</th><th class='n'>cost (36 traces)</th></tr>")
+         "<th class='n'>requests</th><th class='n'>input tok</th><th class='n'>output tok</th><th class='n'>of which thinking</th><th class='n'>cost (all traces)</th></tr>")
 for n in ORDER:
     d = J[n]; sh, t = shares(n)
     s = ", ".join(f"{k}={v}" for k, v in d["settings"].items() if v is not None and k not in ("temperature",))
@@ -177,7 +177,7 @@ for n in ORDER:
              "".join(f"<td class='n'>{100 * sh[l]:.1f}%</td>" for l in L) +
              f"<td class='n'>{int(tot(n, 'requests')):,}</td><td class='n'>{int(tot(n, 'input_tokens')):,}</td><td class='n'>{int(tot(n, 'output_tokens')):,}</td>"
              f"<td class='n'>{int(tot(n, 'thinking_tokens')):,}</td><td class='n'>${tot(n, 'cost_usd'):.2f}</td></tr>")
-H.append("</table><p class='small muted'>Requests, tokens and cost are for labelling the 36 whole traces the windows come from (the package labels every segment of a trace; "
+H.append("</table><p class='small muted'>Requests, tokens and cost are for labelling the whole traces the windows come from (the package labels every segment of a trace; "
          "about 11% of them lie in the windows), from the package's provider receipts at the prices in each judge's configuration. Label shares are over the window segments a judge labelled.</p>")
 
 H.append(f"<h2>Agreement between judges</h2><p class='small muted'>Unit: one window segment; segments a judge did not label are left out of that judge's pairs. "

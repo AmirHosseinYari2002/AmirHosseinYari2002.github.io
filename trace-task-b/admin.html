@@ -319,8 +319,8 @@
       renderProgress(r); renderAnnotators(r); renderEstimate();
       $('adjList').value = (r.adjudicators || []).join(', ');
       await loadReview(); lastSig = ''; runAgreement(); adjStatus();
-      if ((r.version || 0) < 8) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
-        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : ((r.version || 0) < 6 ? 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).' : ((r.version || 0) < 7 ? 'Until then corrected labels cannot be saved to Google Drive, and adjudication is not available.' : 'Until then adjudication is not available.'))));
+      if ((r.version || 0) < 9) msg('err', '<b>The backend is out of date.</b> Deploy the latest <code>backend/Code.gs</code> (Deploy → Manage deployments → Edit → New version). '
+        + ((r.version || 0) < 5 ? 'Until then annotators cannot sign in, and work saved on the earlier segments cannot be told apart from work on the current ones.' : ((r.version || 0) < 6 ? 'Until then label corrections cannot be saved (Review &amp; correct labels is read-only).' : ((r.version || 0) < 7 ? 'Until then corrected labels cannot be saved to Google Drive, and adjudication is not available.' : ((r.version || 0) < 8 ? 'Until then adjudication is not available.' : 'Until then windows added later (e.g. the 6 appended windows) cannot be added to the adjudication.')))));
     } catch (err) {
       const t = err.code === 'auth' ? 'Wrong admin key.' : 'Could not reach the backend: ' + esc(err.message);
       msg('err', t); $('progEmpty').hidden = false; $('progEmpty').className = 'note err'; $('progEmpty').innerHTML = t + ' Progress cannot be shown until the admin key is accepted.';
@@ -578,6 +578,8 @@
     });
     return { items, missing };
   }
+  // windows whose adjudication has started (their snapshot has a decision): never prepared again
+  const frozenIds = () => new Set(((ADJ.st && ADJ.st.items) || []).filter(it => it.frozen).map(it => it.trace_id));
   const itemSig = it => it.agreed.map(x => x || '-').join(',') + '|' + it.disputes.map(d => d.seg + ':' + d.cands.join('/')).join(',');
   // latest decision per dispute, per adjudicator
   function latest() {
@@ -603,16 +605,17 @@
       it.disputes.forEach(d => { const x = dec[d.id];
         if (x && LABS_RV.indexOf(x.label) >= 0) { gold[d.seg] = x.label; source[d.seg] = 'adjudicated'; }
         adjs.push({ dispute_id: d.id, seg: d.seg, segment_id: t.segs[d.seg][0], candidates: d.cands, label: x ? x.label : null, reason: x ? x.reason : '', note: x ? x.note : '', decided_at: x ? x.server_ts : null }); });
-      out.windows.push({ id: t.id, label: t.label, seg_sha256: t.seg_sha256, n_segments: t.segs.length, segment_ids: t.segs.map(x => x[0]), gold, source, annotator_labels: it.labels, adjudications: adjs });
+      out.windows.push({ id: t.id, label: t.label, seg_sha256: t.seg_sha256, snapshot_id: it.snapshot_id || null, n_segments: t.segs.length, segment_ids: t.segs.map(x => x[0]), gold, source, annotator_labels: it.labels, adjudications: adjs });
       out.n_windows++; out.n_segments += gold.length;
       source.forEach(s => { if (s === 'agreed') out.n_agreed++; else if (s === 'adjudicated') out.n_adjudicated++; else out.n_pending++; });
     });
-    out.n_gold = out.n_agreed + out.n_adjudicated; out.complete = out.n_windows > 0 && out.n_pending === 0;
+    out.n_study_windows = TRACES.length;
+    out.n_gold = out.n_agreed + out.n_adjudicated; out.complete = out.n_windows === TRACES.length && out.n_pending === 0;
     return out;
   }
   function renderAdj() {
     const o = $('adjOut'); if (!o) return;
-    if (!ADJ.st) { o.innerHTML = ADJ.err ? '<div class="note warn small">' + (ADJ.err === 'unknown_action' ? 'Deploy the updated <code>backend/Code.gs</code> (backend version 8) to use adjudication: paste it, then Deploy → Manage deployments → Edit → New version.' : 'Could not load the adjudication status: ' + esc(ADJ.err)) + '</div>' : ''; return; }
+    if (!ADJ.st) { o.innerHTML = ADJ.err ? '<div class="note warn small">' + (ADJ.err === 'unknown_action' ? 'Deploy the updated <code>backend/Code.gs</code> (backend version 9) to use adjudication: paste it, then Deploy → Manage deployments → Edit → New version.' : 'Could not load the adjudication status: ' + esc(ADJ.err)) + '</div>' : ''; return; }
     const sel = $('adjUse'), keep = sel.value || (localStorage.getItem('ttb:adjUse') || ''), ch = adjChoices();
     sel.innerHTML = ch.length ? ch.map(id => '<option' + (id === keep ? ' selected' : '') + '>' + esc(id) + '</option>').join('') : '<option value="">(no adjudicator yet)</option>';
     const S = snapItems(), cur = adjItems(), L = latest();
@@ -624,11 +627,14 @@
     const nD = S.reduce((t, it) => t + it.disputes.length, 0), nSeg = S.reduce((t, it) => t + it.agreed.length, 0);
     // labels changed after preparing?
     const now = {}; cur.items.forEach(it => { now[it.trace_id] = itemSig(it); });
-    const changed = S.filter(it => now[it.trace_id] !== itemSig(it)).length + cur.items.filter(it => !S.some(x => x.trace_id === it.trace_id)).length;
+    const FZ = frozenIds(), newW = cur.items.filter(it => !S.some(x => x.trace_id === it.trace_id));
+    const changed = S.filter(it => now[it.trace_id] && now[it.trace_id] !== itemSig(it)).length, changedOpen = S.filter(it => !FZ.has(it.trace_id) && now[it.trace_id] && now[it.trace_id] !== itemSig(it)).length;
     h += '<div class="kpis"><div class="kpi"><b>' + S.length + '</b><span>windows in the adjudication set</span></div><div class="kpi"><b>' + nSeg.toLocaleString() + '</b><span>segments</span></div>' +
       '<div class="kpi"><b>' + (nSeg - nD).toLocaleString() + '</b><span>agreed (' + pct((nSeg - nD) / nSeg) + ')</span></div><div class="kpi"><b>' + nD + '</b><span>disputed, to adjudicate</span></div></div>';
-    h += '<p class="small muted">Set prepared ' + esc(String(ADJ.st.snapshot_id).replace('T', ' ').slice(0, 16)) + (S.length < TRACES.length ? ' · <b style="color:var(--warn-ink)">' + (TRACES.length - S.length) + ' window(s) missing</b> (not submitted by both annotators when prepared)' : '') + '.</p>';
-    if (changed) h += '<div class="note warn small">The corrected labels changed in <b>' + changed + '</b> window(s) after the set was prepared. The adjudication and the gold labels use the set as prepared. ' + (ADJ.st.decisions.length ? 'Decisions exist, so the set cannot be replaced.' : 'No decision exists yet: press <b>Prepare adjudication</b> again to use the current labels.') + '</div>';
+    const nSnap = (ADJ.st.snapshots || []).length;
+    h += '<p class="small muted">Set prepared ' + esc(String(ADJ.st.snapshot_id).replace('T', ' ').slice(0, 16)) + (nSnap > 1 ? ' (latest of ' + nSnap + ' rounds)' : '') + (S.length < TRACES.length ? ' · <b style="color:var(--warn-ink)">' + (TRACES.length - S.length) + ' window(s) missing</b> (not submitted by both annotators yet, or not prepared)' : '') + '.</p>';
+    if (newW.length) h += '<div class="note warn small"><b>' + newW.length + '</b> window(s) submitted by both annotators are not in the adjudication set yet (' + newW.slice(0, 8).map(it => esc(TBY[it.trace_id].label)).join(', ') + (newW.length > 8 ? ' …' : '') + ', ' + newW.reduce((t, it) => t + it.disputes.length, 0) + ' disputed segments). Press <b>Prepare adjudication</b> to add them; the windows already adjudicated keep their decisions.</div>';
+    if (changed) h += '<div class="note warn small">The corrected labels changed in <b>' + changed + '</b> window(s) after they were prepared. The adjudication and the gold labels use the set as prepared. ' + (changedOpen ? '<b>' + changedOpen + '</b> of them have no decision yet: press <b>Prepare adjudication</b> again to use the current labels there.' : 'Their adjudication has started, so they are not replaced.') + '</div>';
     // progress per adjudicator
     const ids = adjChoices();
     h += '<div class="tbl-wrap"><table class="grid-tbl"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Progress</th><th>Kept an annotator\'s label</th><th>Last decision</th></tr></thead><tbody>' +
@@ -647,7 +653,7 @@
     // gold summary
     const G = goldLabels(), dist = {}; LABS_RV.forEach(l => { dist[l] = 0; }); G.windows.forEach(w => w.gold.forEach(x => { if (x) dist[x]++; }));
     h += '<p class="small"><b>Gold labels</b> (adjudicator: ' + esc(G.adjudicator || 'none') + '): <b>' + G.n_gold.toLocaleString() + '</b> of ' + G.n_segments.toLocaleString() + ' segments · ' + G.n_agreed + ' agreed + ' + G.n_adjudicated + ' adjudicated · ' +
-      (G.n_pending ? '<b style="color:var(--warn-ink)">' + G.n_pending + ' pending</b>' : '<b style="color:var(--green)">complete</b>') + '<br>Distribution: ' +
+      (G.n_pending ? '<b style="color:var(--warn-ink)">' + G.n_pending + ' pending</b>' : G.complete ? '<b style="color:var(--green)">complete</b>' : '<b style="color:var(--warn-ink)">' + G.n_windows + ' of ' + G.n_study_windows + ' windows</b>') + '<br>Distribution: ' +
       LABS_RV.map(l => '<span class="tagc t-' + l + '">' + l + '</span> ' + dist[l] + ' (' + pct(G.n_gold ? dist[l] / G.n_gold : NaN) + ')').join(' &nbsp; ') + '</p>';
     // judges vs gold (judge files are only in this browser)
     const J = REF ? Object.keys(REF.judges || {}) : [];
@@ -701,18 +707,24 @@
   $('adjSetBtn').addEventListener('click', async () => {
     const list = $('adjList').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
     try { const r = await api('admin_set_adjudicators', { adjudicators: list }); $('adjList').value = r.adjudicators.join(', '); msg('', 'Adjudicators saved: ' + (r.adjudicators.map(esc).join(', ') || 'none') + '. They sign in on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a>.'); adjStatus(); }
-    catch (err) { msg('err', err.code === 'bad_adjudicator' ? 'Not saved: not a valid email or one of the Task B annotators (' + esc(err.message) + ').' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 8) first.' : 'Not saved: ' + esc(err.message)); }
+    catch (err) { msg('err', err.code === 'bad_adjudicator' ? 'Not saved: not a valid email or one of the Task B annotators (' + esc(err.message) + ').' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 9) first.' : 'Not saved: ' + esc(err.message)); }
   });
   $('adjPrep').addEventListener('click', async () => {
     if (ADJ.busy) return;
     if (!RV.ok) { msg('warn', 'Load progress first.'); return; }
-    const { items, missing } = adjItems(), nD = items.reduce((t, it) => t + it.disputes.length, 0);
-    if (!items.length) { msg('warn', 'No window has been submitted by both annotators yet.'); return; }
-    if (!confirm('Prepare the adjudication from the corrected labels?\n\n' + items.length + ' windows, ' + nD + ' disputed segments.' + (missing.length ? '\n\n' + missing.length + ' window(s) are not submitted by both annotators and will be left out: ' + missing.slice(0, 6).join(', ') + (missing.length > 6 ? ' …' : '') : '') +
-      (ADJ.st && ADJ.st.snapshot_id ? '\n\nThis replaces the current adjudication set (no decision has been saved on it yet).' : '') + '\n\nCorrections made later do not change the set once the first decision is saved.')) return;
+    // send the windows not in the set, and those without any decision whose corrected labels changed since they were prepared
+    const all = adjItems(), FZ = frozenIds(), missing = all.missing, prev = {};
+    ((ADJ.st && ADJ.st.items) || []).forEach(it => { prev[it.trace_id] = itemSig(it); });
+    const items = all.items.filter(it => !FZ.has(it.trace_id) && prev[it.trace_id] !== itemSig(it)), nD = items.reduce((t, it) => t + it.disputes.length, 0);
+    if (!all.items.length) { msg('warn', 'No window has been submitted by both annotators yet.'); return; }
+    if (!items.length) { msg('warn', 'Nothing to add: every window submitted by both annotators is already in the adjudication set with its current labels' + (missing.length ? ' (' + missing.length + ' window(s) are not submitted by both annotators yet)' : '') + '.'); return; }
+    const inSet = new Set(((ADJ.st && ADJ.st.items) || []).map(it => it.trace_id)), nRe = items.filter(it => inSet.has(it.trace_id)).length;
+    if (!confirm('Prepare the adjudication from the corrected labels?\n\n' + (items.length - nRe) + ' new window(s)' + (nRe ? ' and ' + nRe + ' window(s) without any decision yet whose labels changed (replaced)' : '') + ', ' + nD + ' disputed segments.' +
+      (FZ.size ? '\n\nThe ' + FZ.size + ' window(s) whose adjudication has started keep their set and decisions.' : '') + (missing.length ? '\n\n' + missing.length + ' window(s) are not submitted by both annotators and will be left out: ' + missing.slice(0, 6).join(', ') + (missing.length > 6 ? ' …' : '') : '') +
+      '\n\nCorrections made later do not change a window once its adjudication has started.')) return;
     ADJ.busy = true;
-    try { await api('admin_adj_prepare', { items, source: 'corrected labels · ' + pair2().length + ' annotators · ' + new Date().toISOString() }); msg('', 'Adjudication prepared: ' + items.length + ' windows, ' + nD + ' disputed segments. The adjudicator can start on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a>.'); await adjStatus(); }
-    catch (err) { msg('err', err.code === 'has_decisions' ? 'Not prepared: the adjudicator has already saved decisions on the current set, so it cannot be replaced.' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 8) first.' : 'Not prepared: ' + esc(err.message)); }
+    try { const r = await api('admin_adj_prepare', { items, source: 'corrected labels · ' + pair2().length + ' annotators · ' + new Date().toISOString() }); msg('', 'Adjudication prepared: ' + (r.added != null ? r.added : items.length) + ' windows, ' + nD + ' disputed segments' + (r.skipped_frozen ? ' (' + r.skipped_frozen + ' already-started window(s) kept)' : '') + '. The adjudicator can continue on <a href="adjudicate.html" target="_blank" rel="noopener">adjudicate.html</a>.'); await adjStatus(); }
+    catch (err) { msg('err', err.code === 'has_decisions' ? 'Not prepared: those windows already have decisions, so they cannot be replaced.' : err.code === 'unknown_action' ? 'Deploy the updated backend (version 9) first.' : 'Not prepared: ' + esc(err.message)); }
     finally { ADJ.busy = false; }
   });
 
