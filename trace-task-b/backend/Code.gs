@@ -24,8 +24,10 @@
  *   AdjItems    — the frozen adjudication set (researcher page, "Adjudication → Prepare"): one row per window with the
  *                 labels both annotators agree on (after the researcher's corrections) and the disputed segments, each
  *                 under a random id with the two proposed labels (no annotator names). The annotators' labels are kept
- *                 in labels_json for the record and are never sent to the adjudicator. A new snapshot replaces the
- *                 old one only before any decision is saved.
+ *                 in labels_json for the record and are never sent to the adjudicator. Preparing again adds a new
+ *                 snapshot with the windows not yet frozen (e.g. windows added to the study later); a window belongs to
+ *                 the latest snapshot holding it, and a window whose snapshot has any decision is frozen: it is never
+ *                 prepared again, so every decision refers to the set the adjudicator saw (version 9).
  *   Adjudications — append-only decisions of the adjudicator(s): the final label of a disputed segment, a reason and
  *                 an optional note. The latest row per (snapshot, adjudicator, dispute) is the current decision.
  *
@@ -52,7 +54,7 @@ const SHEETS = {
   adjItems: ['snapshot_id', 'created_at', 'trace_id', 'seg_sha256', 'agreed_json', 'disputes_json', 'labels_json', 'source'],
   adjudications: ['server_ts', 'snapshot_id', 'trace_id', 'seg_sha256', 'dispute_id', 'seg', 'adjudicator_id', 'label', 'reason', 'note']
 };
-const VERSION = 8;
+const VERSION = 9;
 const HUMAN_LABELS_DIR = 'human_labels';
 const HUMAN_LABELS_FILE = 'taskB_human_labels.json';
 const GOLD_LABELS_FILE = 'taskB_gold_labels.json';
@@ -254,14 +256,26 @@ function adjudicators_() {
   const v = parse_(PropertiesService.getScriptProperties().getProperty('ADJUDICATORS'), []);
   return (Array.isArray(v) ? v : []).map(normEmail_).filter(function (x) { return isEmail_(x) && allowed_().indexOf(x) < 0; });
 }
+// The adjudication set: per window, its row in the latest snapshot holding it. snapshot_id is the latest snapshot (it
+// changes whenever the researcher prepares again, so an open adjudication page reloads); frozen = the window's snapshot
+// has a decision. decisionsOf_ returns the decisions that belong to the set (their window's own snapshot).
 function activeSnapshot_() {
-  const items = rows_('adjItems');
-  if (!items.length) return null;
-  const sid = items.map(function (x) { return String(x.snapshot_id); }).sort().pop();
-  return { snapshot_id: sid, items: items.filter(function (x) { return String(x.snapshot_id) === sid; }) };
+  const rows = rows_('adjItems');
+  if (!rows.length) return null;
+  const decided = {};
+  rows_('adjudications').forEach(function (x) { decided[String(x.snapshot_id)] = true; });
+  const by = {};
+  rows.forEach(function (x) { const t = String(x.trace_id); if (!by[t] || String(x.snapshot_id) >= String(by[t].snapshot_id)) by[t] = x; });
+  const items = Object.keys(by).map(function (t) { return by[t]; }).sort(function (a, b) { return a._row - b._row; });
+  items.forEach(function (x) { x.frozen = !!decided[String(x.snapshot_id)]; });
+  const sids = items.map(function (x) { return String(x.snapshot_id); }).filter(function (x, i, arr) { return arr.indexOf(x) === i; }).sort();
+  return { snapshot_id: rows.map(function (x) { return String(x.snapshot_id); }).sort().pop(), snapshots: sids, items: items };
 }
-function snapHasDecisions_(snap) {
-  return !!snap && rows_('adjudications').some(function (x) { return String(x.snapshot_id) === snap.snapshot_id; });
+function decisionsOf_(snap, filter) {
+  if (!snap) return [];
+  const own = {};
+  snap.items.forEach(function (x) { own[String(x.trace_id)] = String(x.snapshot_id); });
+  return rows_('adjudications').filter(function (x) { return own[String(x.trace_id)] === String(x.snapshot_id) && (!filter || filter(x)); });
 }
 // Adjudicator actions. The adjudicator sees the agreed labels and, for each disputed segment, the labels the two annotators
 // proposed (sorted, without names); never who proposed which, the annotators' flags or notes, or anything from the judges.
@@ -274,9 +288,8 @@ function adj_(body) {
   if (a === 'adj_load') {
     if (!snap) return { ok: true, snapshot_id: null, items: [], decisions: {} };
     const dec = {};
-    rows_('adjudications').forEach(function (x) {
-      if (String(x.snapshot_id) === snap.snapshot_id && normEmail_(x.adjudicator_id) === id)
-        dec[x.dispute_id] = { label: x.label, reason: x.reason, note: x.note, server_ts: x.server_ts };   // later rows win
+    decisionsOf_(snap, function (x) { return normEmail_(x.adjudicator_id) === id; }).forEach(function (x) {
+      dec[x.dispute_id] = { label: x.label, reason: x.reason, note: x.note, server_ts: x.server_ts };   // later rows win
     });
     return { ok: true, snapshot_id: snap.snapshot_id, decisions: dec, items: snap.items.map(function (x) {
       return { trace_id: String(x.trace_id), seg_sha256: String(x.seg_sha256), agreed: parse_(x.agreed_json, []), disputes: parse_(x.disputes_json, []) }; }) };
@@ -287,7 +300,7 @@ function adj_(body) {
     const it = snap.items.filter(function (x) { return String(x.trace_id) === String(body.trace_id); })[0];
     const d = it && parse_(it.disputes_json, []).filter(function (x) { return x.id === String(body.dispute_id); })[0];
     if (!d) return { ok: false, error: 'not_found' };
-    sheet_('adjudications').appendRow([now_(), snap.snapshot_id, String(it.trace_id), String(it.seg_sha256), d.id, d.seg, id, body.label,
+    sheet_('adjudications').appendRow([now_(), String(it.snapshot_id), String(it.trace_id), String(it.seg_sha256), d.id, d.seg, id, body.label,
       String(body.reason || '').slice(0, 120), String(body.note || '').slice(0, 2000)]);
     return { ok: true, server_ts: now_() };
   }
@@ -355,12 +368,13 @@ function admin_(body) {
     return { ok: true, adjudicators: list };
   }
   if (a === 'admin_adj_prepare') {
-    // Freezes the adjudication set computed by the researcher page from the corrected labels. Refused once any decision
-    // exists for the current snapshot, so every decision refers to the set the adjudicator saw.
-    const snap = activeSnapshot_();
-    if (snapHasDecisions_(snap)) return { ok: false, error: 'has_decisions' };
-    const items = body.items || [], sid = now_();
-    if (!items.length) return { ok: false, error: 'no_items' };
+    // Freezes the adjudication set computed by the researcher page from the corrected labels, as a new snapshot. Windows
+    // whose snapshot already has a decision are frozen and skipped; the others are added or replaced.
+    const snap = activeSnapshot_(), frozen = {};
+    if (snap) snap.items.forEach(function (x) { if (x.frozen) frozen[String(x.trace_id)] = true; });
+    const all = body.items || [], sid = now_();
+    const items = all.filter(function (it) { return !frozen[String(it.trace_id)]; });
+    if (!items.length) return { ok: false, error: all.length ? 'has_decisions' : 'no_items' };
     const sh = sheet_('adjItems');
     items.forEach(function (it) {
       const disputes = (it.disputes || []).map(function (d) {
@@ -368,16 +382,16 @@ function admin_(body) {
       const agreed = (it.agreed || []).map(function (x) { return LABELS.indexOf(x) >= 0 ? x : null; });
       sh.appendRow([sid, sid, String(it.trace_id), String(it.seg_sha256), JSON.stringify(agreed), JSON.stringify(disputes), fit_(it.labels || {}), String(body.source || '').slice(0, 200)]);
     });
-    return { ok: true, snapshot_id: sid };
+    return { ok: true, snapshot_id: sid, added: items.length, skipped_frozen: all.length - items.length };
   }
   if (a === 'admin_adj_status') {
     const snap = activeSnapshot_();
-    return { ok: true, snapshot_id: snap ? snap.snapshot_id : null, adjudicators: adjudicators_(),
+    return { ok: true, snapshot_id: snap ? snap.snapshot_id : null, snapshots: snap ? snap.snapshots : [], adjudicators: adjudicators_(),
       items: snap ? snap.items.map(function (x) { return { trace_id: String(x.trace_id), seg_sha256: String(x.seg_sha256), agreed: parse_(x.agreed_json, []),
-        disputes: parse_(x.disputes_json, []), labels: parse_(x.labels_json, {}), source: x.source }; }) : [],
-      decisions: snap ? rows_('adjudications').filter(function (x) { return String(x.snapshot_id) === snap.snapshot_id; }).map(function (x) {
+        disputes: parse_(x.disputes_json, []), labels: parse_(x.labels_json, {}), source: x.source, snapshot_id: String(x.snapshot_id), frozen: x.frozen }; }) : [],
+      decisions: decisionsOf_(snap).map(function (x) {
         return { server_ts: x.server_ts, trace_id: String(x.trace_id), dispute_id: x.dispute_id, seg: Number(x.seg), adjudicator_id: normEmail_(x.adjudicator_id),
-          label: x.label, reason: x.reason, note: x.note }; }) : [] };
+          label: x.label, reason: x.reason, note: x.note }; }) };
   }
   if (a === 'admin_drive_status') {
     try {

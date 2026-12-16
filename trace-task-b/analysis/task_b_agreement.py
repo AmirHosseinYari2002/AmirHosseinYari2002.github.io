@@ -10,7 +10,7 @@ Usage
       --out task_b_results
 
 Inputs
-  --traces       the site's traces.js: the 36 Task A study windows segmented by Gemini 3.8 Flash (what annotators saw).
+  --traces       the site's traces.js: the 42 Task A study windows as segmented on the site (what annotators saw).
   --annotations  JSON export(s) from the researcher page (admin.html). Duplicates are merged
                  (submitted beats draft, newer beats older).
   --ai-labels    optional: a judge file written by notebooks/taskB_judge_study.ipynb (TaskB/judges/<judge>.json),
