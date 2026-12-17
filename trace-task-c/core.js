@@ -10,7 +10,7 @@
 
   const PLATFORM_VERSION = 'task-c/1.0.0';
   const TYPES = ['doubt', 'check', 'revision'];
-  const DOMAINS = ['math', 'physics', 'chemistry', 'demo'];
+  const DOMAINS = ['math', 'physics', 'chemistry'];
 
   // Answer fields per item type, in question order (Section 6). Every export carries all of them (null = not shown).
   const FIELDS = {
@@ -365,6 +365,13 @@
     if (item.type !== 'revision') { o.truth_seconds = null; o.truth_capped = null; }
     return o;
   }
+  // A short stable id of an item's problem (the same question text gives the same id), e.g. "Q3f2a9c1d".
+  function problemId(it) {
+    const s = String((it && it.problem && it.problem.text) || '');
+    let h1 = 0x811c9dc5, h2 = 5381;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = (Math.imul(h2, 33) + c) >>> 0; }
+    return 'Q' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0').slice(0, 4);
+  }
   function buildExport(meta, records, itemsById) {
     const responses = Object.keys(records).map(function (id) { return records[id]; })
       .filter(function (r) { return itemsById[r.item_id]; })
@@ -373,7 +380,8 @@
     return {
       annotator_id: meta.annotator_id, domain: meta.domain, study_id: meta.study_id, items_version: meta.items_version,
       items_sha256: meta.items_sha256, platform_version: meta.platform_version || PLATFORM_VERSION,
-      started_at: meta.started_at, exported_at: meta.exported_at || new Date().toISOString(), responses: responses
+      started_at: meta.started_at, exported_at: meta.exported_at || new Date().toISOString(),
+      problems: meta.problems || [], responses: responses
     };
   }
   // Checks an export against Section 8.3. Returns a list of problems (empty = valid).
@@ -508,7 +516,7 @@
   }
 
   return {
-    PLATFORM_VERSION: PLATFORM_VERSION, TYPES: TYPES, DOMAINS: DOMAINS, FIELDS: FIELDS, STAGES: STAGES, VALUES: VALUES,
+    PLATFORM_VERSION: PLATFORM_VERSION, problemId: problemId, TYPES: TYPES, DOMAINS: DOMAINS, FIELDS: FIELDS, STAGES: STAGES, VALUES: VALUES,
     FORBIDDEN: FORBIDDEN, SINGLE: SINGLE, kindOf: kindOf, equalValues: equalValues, clone: clone, hashStr: hashStr, seededShuffle: seededShuffle,
     validateItems: validateItems, buildSequence: buildSequence, blockWarnings: blockWarnings,
     applicable: applicable, stageOf: stageOf, stageNumbers: stageNumbers, stageShown: stageShown, nextStage: nextStage,

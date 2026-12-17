@@ -43,7 +43,7 @@
     renderFiles();
     renderAll();
     if (API) loadServer();
-    else $('dataNote').textContent = 'Local-only mode (no apiUrl in config.js): load the annotators’ export files (DEMO1.json, …).';
+    else $('dataNote').textContent = 'Local-only mode (no apiUrl in config.js): load the annotators’ export files (M1.json, …).';
   }
 
   function wire() {
@@ -118,6 +118,8 @@
   function annotators() {
     const list = (D.assignments.annotators || []).map(function (a) { return { annotator_id: a.annotator_id, domain: a.domain, seed: a.seed }; });
     Object.keys(DATA[SES]).forEach(function (id) {
+      // rows of an earlier build (e.g. old test domains) are ignored
+      if (C.DOMAINS.indexOf(DATA[SES][id].ex.domain) < 0) return;
       if (!list.some(function (a) { return a.annotator_id === id; })) list.push({ annotator_id: id, domain: DATA[SES][id].ex.domain, seed: 0, extra: true });
     });
     return list;

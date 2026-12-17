@@ -12,10 +12,10 @@ const C = require('../core.js');
 const ROOT = path.join(__dirname, '..');
 const OUT = process.env.E2E_OUT || fs.mkdtempSync(path.join(require('os').tmpdir(), 'taskc-'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.woff2': 'font/woff2' };
-const items = C.validateItems(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/items.json'), 'utf8')));
+const items = C.validateItems(JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/items.json'), 'utf8')));
 const byId = {};
 items.items.forEach(it => { byId[it.item_id] = it; });
-const KEY = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/practice_key.json'), 'utf8'));
+const KEY = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/practice_key.json'), 'utf8'));
 const external = [];
 
 function serve() {
@@ -24,8 +24,8 @@ function serve() {
       const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
       if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { rsp.writeHead(404); rsp.end(); return; }
       rsp.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' });
-      // local-only mode: never call the real backend from a test; always the demo data (data/demo)
-      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''").replace(/'data\/(items|practice_key|assignments)\.json'/g, "'data/demo/$1.json'")); return; }
+      // local-only mode: never call the real backend from a test; always the test fixtures (tests/fixtures)
+      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''").replace(/'data\/(items|practice_key|assignments|trajectories)\.json'/g, "'tests/fixtures/$1.json'")); return; }
       fs.createReadStream(p).pipe(rsp);
     }).listen(0, () => res(srv));
   });
@@ -49,6 +49,14 @@ async function opt(p, f, v) { await guideAway(p); await field(p, f).locator('but
 async function seg(p, idx) { await guideAway(p); await p.locator('#trace .sg.pick[data-idx="' + idx + '"]').click(); }
 async function nextStep(p) { await guideAway(p); await p.locator('#nextBtn:not([disabled])').click(); }
 async function type(p) { return (await p.textContent('#ibType')).split(' ')[0].toLowerCase(); }
+// Transition screens; the question screen needs the "clear to me" tick first.
+async function screenGo(p) {
+  if (await p.locator('#probAck').count()) {
+    assert.ok(await p.locator('#screenGo[disabled]').count(), 'question screen can be passed without the tick');
+    await p.check('#probAck');
+  }
+  await p.click('#screenGo');
+}
 async function login(p, base, code, q) {
   await p.goto(base + 'index.html' + (q || ''));
   await p.fill('#inCode', code);
@@ -148,11 +156,18 @@ async function answerKey(p, t) {
   const base = 'http://localhost:' + srv.address().port + '/';
   const browser = await chromium.launch();
 
-  /* ---------------- 1. DEMO1: practice with feedback, export (acceptance 1–4) */
+  /* ---------------- 1. T1: practice with feedback, export (acceptance 1–4) */
   let p = await page(browser, base);
-  await login(p, base, 'demo');
+  await login(p, base, 'test1');
   let dl = null;
-  for (const id of ['DEMO-D1', 'DEMO-K1', 'DEMO-R1']) {
+  await p.waitForSelector('#v-screen:not([hidden])');
+  const qs = await p.textContent('#screenHost');
+  assert.ok(qs.includes('Read the question and the AI’s reasoning') && qs.includes('may be correct or incorrect') && !qs.includes('{2, 3}'), 'question screen before the first item');
+  assert.ok(await p.locator('#screenHost .trajseg').count() >= 8 && qs.includes('16 - 20 + 6'), 'full reasoning not on the question screen');
+  await screenGo(p);
+  ok('question screen (question + full AI reasoning, no answer, "clear to me" tick required) before the first item of a question');
+  for (const id of ['T-D1', 'T-K1', 'T-R1']) {
+    while (await p.locator('#v-screen:not([hidden])').count()) await screenGo(p);
     await p.waitForSelector('#v-item:not([hidden])');
     const t = await type(p);
     assert.strictEqual(t, byId[id].type, 'practice order');
@@ -162,11 +177,11 @@ async function answerKey(p, t) {
     assert.strictEqual(bad, 0, id + ' feedback shows a mismatch');
     assert.ok(good >= 4);
     assert.ok((await p.textContent('#feedbackHost')).includes(KEY[id].feedback.slice(0, 30)));
-    if (id === 'DEMO-D1') await p.screenshot({ path: path.join(OUT, 'feedback.png'), fullPage: true });
-    if (id === 'DEMO-R1') dl = p.waitForEvent('download');
+    if (id === 'T-D1') await p.screenshot({ path: path.join(OUT, 'feedback.png'), fullPage: true });
+    if (id === 'T-R1') dl = p.waitForEvent('download');
     await p.click('#feedbackGo');
   }
-  ok('DEMO1 completes the three practice items; feedback matches the practice key');
+  ok('T1 completes the three practice items; feedback matches the practice key');
   const typeset = await p.evaluate(() => {
     const d = document.createElement('div');
     d.textContent = 'Inline $x^2 - 5x + 6$, \\(\\frac{a}{b}\\) and display \\[\\sqrt{2}\\] but plain x^2 stays.';
@@ -176,9 +191,11 @@ async function answerKey(p, t) {
   assert.deepStrictEqual(typeset, { katex: 3, text: true });
   ok('LaTeX in $…$, \\(…\\) and \\[…\\] is typeset by KaTeX; plain text is left as it is');
   await p.waitForSelector('#v-finish:not([hidden])');
-  const file = path.join(OUT, 'DEMO1.json');
+  const file = path.join(OUT, 'T1.json');
   await (await dl).saveAs(file);
   const ex1 = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.strictEqual(ex1.problems.length, 1); assert.ok(/^Q[0-9a-f]{12}$/.test(ex1.problems[0].problem_id) && ex1.problems[0].seconds >= 0 && ex1.problems[0].first_item_id === 'T-D1');
+  ok('export lists the question acknowledgements (problem_id, time, seconds, note)');
   assert.deepStrictEqual(C.validateExport(ex1, byId), []);
   assert.strictEqual(ex1.responses.length, 3);
   ex1.responses.forEach(r => {
@@ -190,13 +207,13 @@ async function answerKey(p, t) {
   ok('export validates against Section 8.3 and equals the practice key (acceptance 1)');
   await p.context().close();
 
-  /* ---------------- 2. test mode, DEMO2: resume mid-item, "no" ends items (acceptance 5, 6) */
+  /* ---------------- 2. test mode, T2: resume mid-item, "no" ends items (acceptance 5, 6) */
   p = await page(browser, base);
-  await login(p, base, 'demo2', '?scored=1');
+  await login(p, base, 'test2', '?scored=1');
   let seen = 0;
   while (seen < 3) {
     await p.waitForSelector('#v-item:not([hidden]), #v-screen:not([hidden])');
-    if (await p.locator('#v-screen:not([hidden])').count()) { await p.click('#screenGo'); continue; }
+    if (await p.locator('#v-screen:not([hidden])').count()) { await screenGo(p); continue; }
     const t = await type(p);
     if (t === 'doubt') {
       await opt(p, 'is_doubt', 'yes');
@@ -233,54 +250,54 @@ async function answerKey(p, t) {
   assert.ok((await p.textContent('#screenHost')).includes('Block 1 of 1 is done'));
   ok('test mode (?scored=1): the three items form one scored block followed by a break screen');
   const dl2 = p.waitForEvent('download');
-  await p.click('#screenGo');
+  await screenGo(p);
   await p.waitForSelector('#v-finish:not([hidden])');
-  const file2 = path.join(OUT, 'DEMO2.scored-test.json');
+  const file2 = path.join(OUT, 'T2.scored-test.json');
   await (await dl2).saveAs(file2);
   const ex2 = JSON.parse(fs.readFileSync(file2, 'utf8'));
   assert.deepStrictEqual(C.validateExport(ex2, byId), []);
   const r2 = Object.fromEntries(ex2.responses.map(r => [r.item_id, r]));
-  assert.deepStrictEqual(r2['DEMO-R1'].answers, { is_revision: 'no', prior_faithful: null, revised_faithful: null, relation: null, truth_prior: null,
+  assert.deepStrictEqual(r2['T-R1'].answers, { is_revision: 'no', prior_faithful: null, revised_faithful: null, relation: null, truth_prior: null,
     truth_revised: null, question_ok: null, dependent_segments: null, use_value: null });
-  assert.strictEqual(r2['DEMO-R1'].truth_seconds, null);
-  assert.strictEqual(r2['DEMO-K1'].answers.substantive, null);
-  assert.strictEqual(r2['DEMO-K1'].answers.redundant, null);
+  assert.strictEqual(r2['T-R1'].truth_seconds, null);
+  assert.strictEqual(r2['T-K1'].answers.substantive, null);
+  assert.strictEqual(r2['T-K1'].answers.redundant, null);
   assert.ok(ex2.responses.every(r => r.practice === false));
   ok('answering "no" ends the item and stores the remaining fields as null (acceptance 5)');
   await p.context().close();
 
-  /* ---------------- 3. test mode, DEMO1 (key answers) */
+  /* ---------------- 3. test mode, T1 (key answers) */
   p = await page(browser, base);
-  await login(p, base, 'demo', '?scored=1');
+  await login(p, base, 'test1', '?scored=1');
   seen = 0;
   while (seen < 3) {
     await p.waitForSelector('#v-item:not([hidden]), #v-screen:not([hidden])');
-    if (await p.locator('#v-screen:not([hidden])').count()) { await p.click('#screenGo'); continue; }
+    if (await p.locator('#v-screen:not([hidden])').count()) { await screenGo(p); continue; }
     await answerKey(p, await type(p));
     seen++;
   }
   await p.waitForSelector('#v-screen:not([hidden])');
   const dl3 = p.waitForEvent('download');
-  await p.click('#screenGo');
-  const file3 = path.join(OUT, 'DEMO1.scored-test.json');
+  await screenGo(p);
+  const file3 = path.join(OUT, 'T1.scored-test.json');
   await (await dl3).saveAs(file3);
   await p.context().close();
 
   /* ---------------- 4. admin: blind adjudication and gold (acceptance 7) */
   p = await page(browser, base);
   await p.goto(base + 'admin.html');
-  await p.fill('#adminCode', 'demo-admin');
+  await p.fill('#adminCode', 'test-admin');
   await p.click('#gateForm button[type=submit]');
   await p.waitForSelector('#main:not([hidden])');
   await p.check('input[name=ses][value=scored-test]');
   await p.setInputFiles('#fileIn', [file2, file3]);
-  await p.waitForFunction(() => document.getElementById('dataNote').textContent.includes('DEMO2'));
+  await p.waitForFunction(() => document.getElementById('dataNote').textContent.includes('T2'));
   assert.ok((await p.textContent('#progressTable')).includes('finished'));
   await p.click('#adjDomains button.btn.primary');
   await p.waitForSelector('#adjWork:not([hidden]) .adjitem');
   for (let guard = 0; guard < 60; guard++) {
     const work = await p.textContent('#adjWork');
-    assert.ok(!/DEMO1|DEMO2/.test(work), 'adjudication view shows annotator IDs');
+    assert.ok(!/T1|T2/.test(work), 'adjudication view shows annotator IDs');
     const open = p.locator('#adjWork .adjcard:not(.decided)');
     if (!(await open.count())) {
       const next = p.locator('#adjWork .adjitem:not(.done)');
@@ -297,7 +314,7 @@ async function answerKey(p, t) {
   ok('adjudication queue hides who answered what (acceptance 7)');
   const dl4 = p.waitForEvent('download');
   await p.locator('#adjDomains button', { hasText: 'Download gold/' }).click();
-  const gfile = path.join(OUT, 'gold-demo.json');
+  const gfile = path.join(OUT, 'gold-math.json');
   await (await dl4).saveAs(gfile);
   const gold = JSON.parse(fs.readFileSync(gfile, 'utf8'));
   assert.strictEqual(gold.n_pending, 0);
@@ -314,7 +331,7 @@ async function answerKey(p, t) {
     const it = byId[g.item_id];
     C.FIELDS[it.type].forEach(f => { if (!C.applicable(it, f, g.answers)) assert.strictEqual(g.answers[f], null); });
   });
-  assert.strictEqual(gold.items.find(g => g.item_id === 'DEMO-K1').source.substantive !== undefined, true);
+  assert.strictEqual(gold.items.find(g => g.item_id === 'T-K1').source.substantive !== undefined, true);
   ok('gold export has the correct source values and dependent fields follow their parent (acceptance 7)');
   await p.context().close();
 

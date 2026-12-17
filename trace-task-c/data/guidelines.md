@@ -89,7 +89,7 @@ Two statements were extracted from the reasoning: the **prior claim** that the m
 
 Decide whether each claim is **true for this problem**, i.e. correct given the problem statement.
 
-The gold answer and the reference solution are now shown. You may refer to anything: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages. But **make each decision according to your own knowledge**: a resource can help you, it does not decide for you. Do not use any AI assistant or chatbot.
+You may refer to your textbooks and notes, a calculator, Python or web pages. But **make each decision according to your own knowledge**: a resource can help you, it does not decide for you. Do not use any AI assistant or chatbot.
 
 Take the time you need. Choose *cannot determine* only if you really cannot decide.
 

@@ -1,0 +1,21 @@
+{
+ "_about": "Test fixture (not used by the site). Codes: T1 test1, T2 test2, admin test-admin.",
+ "annotators": [
+  {
+   "annotator_id": "T1",
+   "domain": "math",
+   "seed": 1,
+   "salt": "13c40b6d7855e4e6",
+   "access_code_sha256": "dcde17a25d98bbffff2bcb0f3f0f2230acbf1055c13463e52e8a56c0e41be52b"
+  },
+  {
+   "annotator_id": "T2",
+   "domain": "math",
+   "seed": 2,
+   "salt": "526c4bff7dc81cca",
+   "access_code_sha256": "ca26fd2e25cb55f9566a72265612a26088ffce6882fb847722d53d3dee052990"
+  }
+ ],
+ "admin_salt": "954451dea985473e",
+ "admin_code_sha256": "0ae1ca87c89bb8429613ef2d8860027400ea49214fe69c426aa4114593ed16a8"
+}

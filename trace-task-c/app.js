@@ -9,7 +9,8 @@
   const CFG = window.TASK_CONFIG || {};
   const API = String(CFG.apiUrl || '').trim();
   const FILES = Object.assign({ items: 'data/items.json', assignments: 'data/assignments.json', questions: 'data/questions.json',
-    guidelines: 'data/guidelines.md', practiceKey: 'data/practice_key.json' }, CFG.files || {});
+    guidelines: 'data/guidelines.md', practiceKey: 'data/practice_key.json',
+    trajectories: 'data/trajectories.json' }, CFG.files || {});
   const params = new URLSearchParams(location.search);
   const SESSION = params.get('scored') === '1' ? 'scored-test' : 'main';
   const LOGIN_KEY = 'taskc:login:' + SESSION;
@@ -33,10 +34,12 @@
     try {
       const res = await Promise.all([
         U.loadItems(FILES.items), U.fetchJson(FILES.assignments), U.fetchJson(FILES.questions), U.fetchText(FILES.guidelines),
-        fetch(FILES.practiceKey, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
+        fetch(FILES.practiceKey, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+        fetch(FILES.trajectories, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
       ]);
       D = res[0];
       D.assignments = res[1]; D.Q = res[2]; D.guide = U.splitGuide(res[3]); D.key = res[4] || {};
+      D.traj = (res[5] && res[5].trajectories) || {};
     } catch (e) {
       showError(e);
       return;
@@ -120,7 +123,7 @@
     if (!S) {
       S = { v: 1, annotator_id: a.annotator_id, domain: a.domain, session: SESSION, started_at: now(), updated_at: now(),
         pos: 0, cur: null, paused: null, reopening: null, seen: {}, instructions_done: false, feedback_for: null,
-        finished_at: null, exports: {}, responses: {} };
+        finished_at: null, exports: {}, problems: {}, responses: {} };
       dirty._state = 1;
       pendingEvents.push({ ts: now(), type: 'start', item_id: '' });
     }
@@ -194,7 +197,8 @@
 
   function buildExportNow() {
     return C.buildExport({ annotator_id: ME.annotator_id, domain: ME.domain, study_id: D.study.study_id, items_version: D.study.items_version,
-      items_sha256: D.sha256, platform_version: C.PLATFORM_VERSION, started_at: S.started_at, exported_at: now() }, S.responses, D.byId);
+      items_sha256: D.sha256, platform_version: C.PLATFORM_VERSION, started_at: S.started_at, exported_at: now(),
+      problems: Object.keys(S.problems || {}).map(function (k) { return S.problems[k]; }) }, S.responses, D.byId);
   }
   function exportName() { return ME.annotator_id + (SESSION === 'scored-test' ? '.scored-test' : '') + '.json'; }
   function downloadMine() { U.download(exportName(), buildExportNow()); }
@@ -224,6 +228,7 @@
   /* =========================================================== routing */
   function show(v) {
     view = v;
+    if (v !== 'screen' && $('screenHost')) $('screenHost').innerHTML = '';
     document.body.dataset.view = v;
     document.querySelectorAll('main > .view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
     if (v !== 'item') $('itembar').hidden = true;
@@ -251,6 +256,9 @@
     if (!e.practice && hasPractice && (!prev || prev.practice) && !S.seen['scored-intro']) return { kind: 'scored-intro', key: 'scored-intro' };
     if (!e.practice && e.type === 'revision' && !S.seen['revision-intro'] &&
       SEQ.slice(0, i).some(function (x) { return !x.practice && x.type !== 'revision'; })) return { kind: 'revision-intro', key: 'revision-intro' };
+    // the first item of every question: read the question and its answer, and confirm that both are clear
+    const pid = C.problemId(D.byId[e.item_id]);
+    if (!(S.problems = S.problems || {})[pid]) return { kind: 'problem', key: 'problem-' + pid, pid: pid, it: D.byId[e.item_id] };
     return null;
   }
   function openItem(e) {
@@ -282,7 +290,7 @@
     show('screen');
     const host = $('screenHost');
     host.innerHTML = '';
-    const go = h('button.btn.primary#screenGo', { type: 'button', onclick: function () { S.seen[scr.key] = true; persist([]); route(); } }, 'Continue', arrow());
+    const go = h('button.btn.primary#screenGo', { type: 'button', onclick: function () { if (scr.onGo) return scr.onGo(); S.seen[scr.key] = true; persist([]); route(); } }, 'Continue', arrow());
     const done = scoredDone(), total = SEQ.filter(function (x) { return !x.practice; }).length;
     if (scr.kind === 'break') {
       put(host, 
@@ -300,6 +308,38 @@
           'Answer each step from what you can see at that moment; earlier steps are locked once you move on.'),
         stats([['Scored items', total], ['Blocks', (SEQ.filter(function (x) { return !x.practice; })[0] || {}).block_count || 0]]),
         h('div.row', go));
+    } else if (scr.kind === 'problem') {
+      const all = [], shownAt = Date.now();
+      SEQ.forEach(function (x) { const q = C.problemId(D.byId[x.item_id]); if (all.indexOf(q) < 0) all.push(q); });
+      const nItems = SEQ.filter(function (x) { return C.problemId(D.byId[x.item_id]) === scr.pid; }).length;
+      const traj = (D.traj[scr.pid] || {}).segments || [];
+      const ack = h('input#probAck', { type: 'checkbox', onchange: function () { go.disabled = !ack.checked; } });
+      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the reasoning that is unclear to you' });
+      go.disabled = true;
+      scr.onGo = function () {
+        if (!ack.checked) return;
+        const rec = { problem_id: scr.pid, acknowledged_at: now(), seconds: Math.round((Date.now() - shownAt) / 1000), note: note.value.trim(),
+          first_item_id: scr.it.item_id, n_items: nItems };
+        S.problems[scr.pid] = rec;
+        logEvent('problem_ack', scr.it.item_id, rec);
+        persist([]); route();
+      };
+      put(host,
+        h('p.eyebrow', 'Question ' + (all.indexOf(scr.pid) + 1) + ' of ' + all.length),
+        h('h1.h1', 'Read the question and the AI’s reasoning'),
+        h('p.lede', 'An AI model answered this question. Below is its full reasoning, which we want to examine. ' +
+          'The reasoning and its final answer are not necessarily correct: they may be correct or incorrect. ' +
+          (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this reasoning. Read the question and the reasoning carefully: ' +
+          'you need to understand them to judge the items. The question stays visible above each item.'),
+        h('div.card.probcard',
+          h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
+          h('p.cap', 'AI-generated reasoning' + (traj.length ? ' · ' + traj.length + ' segments' : '')),
+          traj.length ? h('div.trajbox', traj.map(function (sg) { return h('div.trajseg', h('span.trajn', String(sg.idx)), U.mtext('div.trajt', sg.text)); }))
+            : h('p.small.muted', '(The full reasoning is not available.)')),
+        h('label.ack', ack, ' I have read the question and the AI’s reasoning, and both are clear to me.'),
+        h('label.ack-note', note),
+        h('div.row', go));
+      U.math(host);
     } else if (scr.kind === 'revision-intro') {
       const Q = D.Q.revision;
       put(host, 
@@ -310,7 +350,7 @@
           h('li', h('b', 'Step 1. '), 'Decide whether the highlighted segment really is a revision.'),
           h('li', h('b', 'Step 2. '), 'Two extracted statements appear, the ', h('i', Q.prior_label.toLowerCase()), ' and the ', h('i', Q.revised_label.toLowerCase()),
             '. Judge whether each is faithful to the reasoning and how they are related.'),
-          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true. Only now the gold answer and the reference solution are shown. ' + Q.truth_rules),
+          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true for the question. ' + Q.truth_rules),
           h('li', h('b', 'Step 4 (some items). '), 'Tick the later segments that depend on the question on which the claims differ, and say which value each uses.')),
         stats([['Items done', done], ['Items left', total - done]]),
         h('div.row', go));
@@ -598,7 +638,7 @@
     return h('div.box.resources',
       h('p.cap', 'Resources for this step'),
       h('p.rules', R.truth_rules),
-      h('div.res', h('p.cap', 'Gold answer'), U.mtext('div.gold', it.problem.gold_answer || '(not given)')),
+      it.problem.gold_answer ? h('div.res', h('p.cap', 'Gold answer'), U.mtext('div.gold', it.problem.gold_answer)) : null,
       it.problem.reference_solution ? h('details.res', { open: true }, h('summary', 'Reference solution'), U.mtext('div.refsol', it.problem.reference_solution)) : null,
       h('label.res', h('p.cap', 'Scratch notes'), scratch));
   }

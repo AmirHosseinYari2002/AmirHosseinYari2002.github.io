@@ -147,7 +147,7 @@
     },
     "prior_label": "Prior claim",
     "revised_label": "Revised claim",
-    "truth_rules": "You may refer to anything: the gold answer, the reference solution, your textbooks and notes, a calculator, Python or web pages. But make each decision according to your own knowledge. Do not use any AI assistant or chatbot.",
+    "truth_rules": "You may refer to your textbooks and notes, a calculator, Python or web pages. But make each decision according to your own knowledge. Do not use any AI assistant or chatbot.",
     "propagation_title": "Question on which the claims differ",
     "value_prior_label": "Value under the prior claim",
     "value_revised_label": "Value under the revised claim"
