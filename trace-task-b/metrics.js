@@ -1,6 +1,6 @@
 /* TRACE · Task B — agreement metrics for the researcher page (action labels on fixed segments).
  *
- * Unit: one segment (the Gemini 3.8 Flash segments of the 36 Task A windows); nominal labels CONSTRUCT, INSPECT,
+ * Unit: one segment (the adjudicated human gold segments of the 42 Task A windows); nominal labels CONSTRUCT, INSPECT,
  * REVISE, REDIRECT, NONACTION; a segment an annotator flagged without a label is missing for that annotator.
  *   - human-human: Krippendorff's alpha (nominal, primary), Cohen's kappa, Scott's pi, Gwet's AC1, raw agreement;
  *     per label: positive specific agreement and one-vs-rest kappa; the confusion matrix

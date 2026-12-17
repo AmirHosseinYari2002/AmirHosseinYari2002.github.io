@@ -55,6 +55,12 @@ its own random order before). This lets inter-annotator agreement grow window by
 submitted stays submitted, and A2 continues with the first window of the shared order that is not submitted yet.
 Report this deviation from the per-annotator random order with the study design.
 
+**Six more windows (2026-12-15):** W375, W371, W628, W482, W530, W102 (one per model, two per domain, on problems not
+used before) were appended at the end of the shared order. **The study has 42 windows per annotator from then on**, and
+every figure on the researcher page (inter-annotator agreement, corrections, adjudication totals, the gold file and
+human–LLM agreement) covers all 42. The first 36 windows, their order and every saved annotation are unchanged.
+`TaskA/private/key.csv` lists all 42 windows (the 6 with stage `append-2026-12-15`; never copied here).
+
 ## Backend
 
 1. Open the Google Sheet behind the web app → Extensions → Apps Script. Replace the code with `backend/Code.gs`.
@@ -99,10 +105,17 @@ Report this deviation from the per-annotator random order with the study design.
     corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a
     random id (sheet `AdjItems`). The adjudicator never sees who made a CUT, nor anything from the LLM judges.
   * For each disputed position the adjudicator chooses *Cut*, *No cut* or *Ambiguous* with a reason (and an optional
-    note). Decisions are appended to the `Adjudications` sheet; the latest per position counts. The set can be prepared
-    again only until the first decision is saved.
+    note). Decisions are appended to the `Adjudications` sheet; the latest per position counts. A window can be
+    prepared again only until the first decision on it is saved.
+  * Windows submitted after an earlier preparation (e.g. the 6 windows appended on 2026-12-15) are added by clicking
+    **Prepare adjudication** again: it takes only the windows that are not in the set yet (both annotators must have submitted them; the others can be prepared later) and stores them as
+    a new snapshot. A window belongs to the latest snapshot holding it; a window whose snapshot has a decision is never
+    prepared again, so windows that are already adjudicated and their decisions stay exactly as they are. The adjudicator
+    sees the new windows at the end of the list, and the agreed/disputed totals cover all 42 windows. Needs the updated `backend/Code.gs` (Deploy → Manage deployments → Edit →
+    New version); the existing sheets are read as they are.
   * The researcher page shows progress per adjudicator and, with two adjudicators, their agreement (percentage and
-    Cohen's κ, cut vs not cut). **Download gold segmentation** gives `gold.json` in the Part B format: the fixed CUTs
+    Cohen's κ, cut vs not cut). **Download gold segmentation** gives `gold.json` (every study window,
+    42) in the Part B format: the fixed CUTs
     plus the positions decided *Cut* (ambiguous: no CUT by default, or CUT); **Download adjudication log** gives every
     decision. Annotators' records and corrections are never changed.
 * *Download every record* gives an archive of the dataset (drafts, timestamps, window SHA-1s that
@@ -113,7 +126,13 @@ Report this deviation from the per-annotator random order with the study design.
   chance floor, preregistered verdicts, judge non-inferiority J1 and per-model check J2, Alternative Annotator Test,
   strata, model-ranking Spearman ρ); it reproduces the notebook's values to floating-point precision, except that
   bootstrap CIs and the chance floor use a different random-number generator (third-decimal differences).
-  Report the numbers Part B prints. For human–LLM agreement, load `TaskA/private/key.csv` and
+  Report the numbers Part B prints.
+  **Human–LLM agreement is computed only against the adjudicated gold**, never against the annotators or their
+  average: each judge is scored on the windows whose disputed positions the selected adjudicator has all decided (the
+  gold is built exactly like `gold.json`, same ambiguous rule), with κ_B, π_B, α, B, F1, precision/recall within 3
+  units, Pk, WindowDiff, edit breakdown, B by model and the model-ranking ρ against the gold. Judges are ranked by κ_B
+  vs gold, with a paired-bootstrap CI of the gap to the best judge. Each annotator against the same gold is shown
+  for reference only (the gold contains every CUT both annotators made). To load the judges, use `TaskA/private/key.csv` and
   `TaskA/judges/*.jsonl` with the file picker: they are read and kept only in that browser (checked against the
   window SHA-1s), never uploaded and never part of this site.
 

@@ -1,16 +1,19 @@
 # TRACE · Task B: action labels on the adjudicated human (gold) segments
 
-Annotators label the segments of the **36 Task A study windows** as segmented by the **adjudicated human gold
+Annotators label the segments of the **42 Task A study windows** (36, plus 6 appended on 2026-12-15) as segmented by the **adjudicated human gold
 segmentation** of Task A (`TaskA/gold/`: two annotators' independent segmentations, agreed corrections, and a blind
 adjudication of the 254 disputed positions; 1,030 CUTs). Every segment gets exactly one action: CONSTRUCT, INSPECT,
-REVISE, REDIRECT or NONACTION. **1,066 segments** in total. Hosted at `https://<your-site>/trace-task-b/`.
+REVISE, REDIRECT or NONACTION. **1,314 segments** in total: 1,066 in the first 36 windows and 248 in the 6 windows
+appended on 2026-12-15 (W375, W371, W628, W482, W530, W102; Windows 37–42 on the site). The first 36 windows and their
+segments are unchanged, so all earlier labels, corrections and adjudication decisions stay valid; annotators who
+finished see 6 new windows to label. Hosted at `https://<your-site>/trace-task-b/`.
 
 Until 2026-12-01 the segments were Gemini 3.8 Flash's (947 segments). Labels do not transfer between segmentations;
 see *Changing the segmentation* below.
 
 | File | Purpose |
 |---|---|
-| `index.html`, `app.js`, `styles.css` | Annotator site: email sign-in → handbook → practice → 36 windows, one at a time |
+| `index.html`, `app.js`, `styles.css` | Annotator site: email sign-in → handbook → practice → 42 windows, one at a time |
 | `admin.html` | Researcher page: progress of every annotator (with cost so far / remaining), access to Task B, workload & cost estimate, reopen a window, export |
 | `traces.js` | The windows and their human gold segment boundaries (generated; no model, outcome or labels) |
 | `config.js` | Backend URL and contact email |
@@ -132,8 +135,11 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
      the two Task B annotators are refused).
   2. Press **Prepare adjudication from the corrected labels**. The page sends, for every window both annotators
      submitted, the agreed labels and the disputed segments (with the two proposed labels, unattributed). The backend
-     freezes this set in the `AdjItems` sheet. It can be prepared again only until the first decision is saved; later
-     corrections are reported but do not change the set.
+     freezes this set in the `AdjItems` sheet. Pressing it again (backend version 9) adds a new round with the windows
+     that are not in the set yet, e.g. the 6 appended windows once both annotators submitted them; a window whose round
+     already has a decision is **frozen** and never sent again, so earlier decisions are kept. Windows of a round
+     without any decision are replaced with the current corrected labels. Later corrections of frozen windows are
+     reported but do not change the set.
   3. Send the adjudicator https://amirhosseinyari2002.github.io/trace-task-b/adjudicate.html. They sign in with that
      email and, per window, see the problem, the context, the agreed labels and the numbered disputed segments. For each
      dispute they choose one of the five labels (the two proposed ones are marked; any label is allowed), optionally with a
@@ -147,7 +153,7 @@ Enter the **admin key** (printed by `setup`; also Project Settings → Script Pr
   decisions arrive). Format `trace-task-b/gold-labels/v1`: per window `segment_ids`, `gold` (the final label per segment),
   `source` (`agreed`, `adjudicated` or `pending`), `annotator_labels` (the corrected labels the set was built from) and
   `adjudications` (dispute id, segment, candidates, label, reason, note, time). Top level: `adjudicator`, `n_gold`,
-  `n_agreed`, `n_adjudicated`, `n_pending`, `complete`. Use this file for all later analyses. *Download adjudication log*
+  `n_agreed`, `n_adjudicated`, `n_pending`, `n_study_windows`, `complete` (all study windows prepared and decided). Use this file for all later analyses. *Download adjudication log*
   saves the frozen set and every decision, including changed ones.
 
 ## Backend
@@ -159,7 +165,9 @@ then Deploy → Manage deployments → Edit (pencil) → Version: **New version*
 human labels to Google Drive and needs the Drive permission: after pasting it, run `setup` once in the editor and accept
 the Drive permission, then deploy a new version. The account that owns the script needs edit access to the folder.
 Backend version 8 adds adjudication (the `AdjItems` and `Adjudications` sheets are created on first use); paste it and
-deploy a new version, no `setup` run needed.
+deploy a new version, no `setup` run needed. Backend version 9 lets *Prepare adjudication* add windows in later
+rounds (the adjudicator page shows the union; each decision is stored with its window's round); paste it and deploy a
+new version, no `setup` run needed.
 
 ## Agreement on the researcher page (live)
 
@@ -196,7 +204,7 @@ unresolved boundaries outside the windows):
   (v1.8.13, `IMPORTED_SEGMENTED`); outside the windows nothing changes and those segments are only context;
 * the package's own `05_semantics` labels only the gold segments, with the prompt, earlier context (the whole trace,
   including the text before the window), referenced-setup context, COMMIT and answer-section rules, validation,
-  retries and receipts of the real pipeline (about 1,070 requests per judge);
+  retries and receipts of the real pipeline (about 1,320 requests per judge for the 42 windows);
 * the package reports `imported_segments_check: passed` (outside the windows identical to the Task A run, inside
   exactly the gold cuts; gold boundaries inside a native token are moved to the nearest token boundary and counted),
   and the export maps onto the website's segments one-to-one (checked).
@@ -206,6 +214,16 @@ Section 3 moves the earlier results on the Gemini 3.8 Flash segments (judge file
 current (gold) `traces.js` from the site. Runs are checkpointed to Drive every 3 minutes and resume after a disconnect.
 Outputs: `judge_study/gold_segments/`, `judge_study/labels/<judge>/<MODEL>/` (`export.json`, `run.tar.gz`,
 `imported_check.json`), `judge_study/costs.csv`, `judges/<judge>.json` (format `trace-task-b-judge/v3`).
+
+**The 6 windows appended on 2026-12-15.** Gemini 3.8 Flash segmented them in Task A runs of their own
+(`TaskA/judge_study/g3.8-flash/append-2026-12-15/<MODEL>/`, or `.../S1/<MODEL>/` before Task A's cell 6c). The notebook
+labels them with the same command from those runs (`gold_segments/append-2026-12-15/<MODEL>.json`,
+`labels/<judge>/append-2026-12-15/<MODEL>/`; costs.csv model code `<MODEL>@append-2026-12-15`). A judge that already
+labeled the 36 windows only runs these 6 (one per creator model, 248 segments; about $1.70 for the five judges at the
+36-window cost per segment), then `judges/<judge>.json` is rewritten with all 42 windows (the 36-window file is kept
+in `judges/archive/36-windows/`). Section 3 replaces `TaskB/platform/traces.js` with the site's 42-window file after
+checking the first 36 windows are identical (the old file goes to `TaskB/platform/archive/`). The key is
+`TaskA/private/key.csv` (42 rows after Task A's cell 6c), or the 36-row key plus `key_S1.csv` before it.
 
 ## Judge review PDF (researcher only)
 

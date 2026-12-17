@@ -148,7 +148,7 @@
     const it = S.adj.find(x => x.item_id === S.cur), prev = S.dec[id] || {};
     const next = Object.assign({}, prev, patch); if (patch.decision && patch.decision !== prev.decision) next.reason = '';
     S.dec[id] = next; S.sel = id; renderWin(); const el = $('st-' + id); if (el) el.textContent = 'saving…';
-    try { await api('adj_decide', { snapshot_id: S.snap, item_id: it.item_id, dispute_id: id, decision: next.decision, reason: next.reason || '', note: next.note || '' });
+    try { await api('adj_decide', { snapshot_id: it.snapshot_id || S.snap, item_id: it.item_id, dispute_id: id, decision: next.decision, reason: next.reason || '', note: next.note || '' });
       const e2 = $('st-' + id); if (e2) e2.innerHTML = next.reason ? 'saved' : '<span style="color:#8a2a20">choose a reason</span>'; }
     catch (err) { S.dec[id] = prev; renderWin(); alert(err.code === 'snapshot_changed' ? 'The researcher changed the adjudication set. The page will reload.' : 'Could not save: ' + (err.code || err.message)); if (err.code === 'snapshot_changed') start(); }
   }

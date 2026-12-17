@@ -101,9 +101,9 @@
     <div id="rvOut"></div>
 
     <h2>Adjudication</h2>
-    <p class="muted small">Resolves the boundaries on which the two annotators still disagree, by a blind adjudicator. <b>Prepare</b> freezes the set from the annotators' final segmentations (submissions with your corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a random id. The adjudicator (added under Annotators with the role <i>Adjudicator</i>) signs in on <a href="adjudicate.html">adjudicate.html</a>, sees each window with the fixed CUTs and the disputed positions, but never who made a CUT or anything from the judges, and decides <i>Cut</i>, <i>No cut</i> or <i>Ambiguous</i> with a reason. Decisions are stored append-only in their own sheet; the annotators' records and your corrections are never changed. The set can be prepared again only until the first decision is saved.</p>
+    <p class="muted small">Resolves the boundaries on which the two annotators still disagree, by a blind adjudicator. <b>Prepare</b> freezes the set from the annotators' final segmentations (submissions with your corrections): CUTs both made are fixed; every position cut by only one of them becomes a disputed position under a random id. The adjudicator (added under Annotators with the role <i>Adjudicator</i>) signs in on <a href="adjudicate.html">adjudicate.html</a>, sees each window with the fixed CUTs and the disputed positions, but never who made a CUT or anything from the judges, and decides <i>Cut</i>, <i>No cut</i> or <i>Ambiguous</i> with a reason. Decisions are stored append-only in their own sheet; the annotators' records and your corrections are never changed. Windows can be prepared again only until the first decision on them is saved. Windows submitted after an earlier preparation are added by preparing again (a new snapshot); windows that already have decisions, and their decisions, are never changed. The totals and the gold file always cover every study window.</p>
     <div class="agr-box">
-      <div class="agr-row"><button type="button" class="btn sm" id="adjPrepare">Prepare adjudication</button> <button type="button" class="link small" id="adjReload">Reload</button></div>
+      <div class="agr-row"><button type="button" class="btn sm" id="adjPrepare">Prepare adjudication</button> <span class="small muted" id="adjPrepHint"></span> <button type="button" class="link small" id="adjReload">Reload</button></div>
       <div class="small" id="adjInfo"></div>
       <div class="agr-row"><label class="small">Gold from adjudicator <select id="adjWho" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"></select></label> <label class="small">Ambiguous positions <select id="adjAmb" style="font:inherit;border:1px solid var(--line-2);border-radius:8px;padding:5px 8px"><option value="drop">no CUT (default)</option><option value="cut">CUT</option></select></label>
         <button type="button" class="btn sm" id="adjGold" disabled>Download gold segmentation (gold.json)</button> <button type="button" class="link small" id="adjLog" disabled>Download adjudication log</button></div>
@@ -111,7 +111,7 @@
     <div id="adjOut"></div>
 
     <h2>Agreement (live)</h2>
-    <p class="muted small">Inter-annotator and human–LLM agreement, recomputed from the submitted windows every time this page loads or refreshes. The code is a line-by-line port of Part B of <code>taskA_human_validation.ipynb</code> (same units, metrics, tolerance, preregistered thresholds; checked against the notebook to floating-point precision). Only the bootstrap intervals and the chance floor use a different random-number generator, so they can differ from the notebook in the third decimal. <b>Report the numbers Part B prints.</b> By default the metrics use your corrections where you made one (option: original submissions only). Until every annotator has submitted every window, everything here is provisional and computed on the windows that all selected annotators have submitted: every metric appears from the first such window, while bootstrap intervals, p-values and the preregistered verdicts appear from the second (one window cannot give an interval).</p>
+    <p class="muted small">Inter-annotator agreement (A1 vs A2, from the submitted windows) and human–LLM agreement (each judge against the <b>adjudicated gold</b> only: the windows whose disputed positions the selected adjudicator has all decided, built exactly like <code>gold.json</code>), recomputed every time this page loads or refreshes. Inter-annotator figures are a line-by-line port of Part B of <code>taskA_human_validation.ipynb</code> (same units, metrics, tolerance, preregistered thresholds; checked against the notebook to floating-point precision); the judge–gold comparison uses the same metric functions. Only the bootstrap intervals and the chance floor use a different random-number generator, so they can differ from the notebook in the third decimal. <b>Report the numbers Part B prints.</b> By default the metrics use your corrections where you made one (option: original submissions only). Until every annotator has submitted every window, everything here is provisional and computed on the windows that all selected annotators have submitted: every metric appears from the first such window, while bootstrap intervals, p-values and the preregistered verdicts appear from the second (one window cannot give an interval).</p>
     <div class="agr-box">
       <div class="agr-row"><b>Judges</b> <span class="muted small">Load <code>TaskA/private/key.csv</code> and the judge files <code>TaskA/judges/*.jsonl</code>. They are read and kept only in this browser, never uploaded or published.</span></div>
       <div class="agr-row"><input type="file" id="refFiles" multiple accept=".jsonl,.csv,text/csv,application/json"> <button type="button" class="link small" id="refForget">Forget loaded judges</button></div>
@@ -187,11 +187,11 @@
   async function api(action, extra) {
     const res = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, admin_key: $('adminKey').value.trim(), dataset_id: D.id }, extra || {})) });
     const j = await res.json();
-    if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error });
+    if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error, items: j.items });
     return j;
   }
   const slots = () => Object.keys(D.assign);
-  const mainIds = () => D.items.filter(i => !i.practice).map(i => i.item_id);
+  const studyIds = () => D.items.filter(i => !i.practice).map(i => i.item_id);   // every window annotators see
   const min = ms => (Math.round((ms || 0) / 6000) / 10);
   const median = a => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
   const slotOptions = (cur) => '<option value="">— none —</option>' + slots().map(s => '<option' + (s === cur ? ' selected' : '') + '>' + esc(s) + '</option>').join('');
@@ -282,7 +282,7 @@
     if (others.length) $('otherDs').innerHTML = 'The backend also holds records of ' + others.length + ' other dataset(s) (' + others.map(k => '<code>' + esc(k) + '</code>: ' + r.datasets[k] + ' rows').join(', ') + '). They come from earlier platform files (e.g. the dry run) and are not shown or exported here.';
     const bySlotEmail = {};
     r.windows.forEach(w => { (bySlotEmail[w.annotator_id] = bySlotEmail[w.annotator_id] || []).push(w); });
-    const M = mainIds(), nP = D.items.length - M.length;
+    const M = studyIds(), nP = D.items.length - M.length;
 
     renderProgress(r);
     renderEstimate();
@@ -299,7 +299,7 @@
   function renderProgress(r) {
     const bySlotEmail = {};
     r.windows.forEach(w => { (bySlotEmail[w.annotator_id] = bySlotEmail[w.annotator_id] || []).push(w); });
-    const M = mainIds(), nP = D.items.length - M.length;
+    const M = studyIds(), nP = D.items.length - M.length;
     const people = r.annotators.filter(a => a.active && a.slot);
     let totSubM = 0, totAct = 0, totRemain = 0;
     let h = '<thead><tr><th>Annotator</th><th>Slot</th><th>Progress</th><th>Warm-up</th><th>Windows</th><th>Flags</th><th>Active time</th><th>Median / window</th><th>Last activity</th><th>Est. remaining</th><th>Cost so far</th></tr></thead><tbody>';
@@ -387,7 +387,7 @@
       try {
         const r = await api('admin_export');
         const who = last.annotators.find(x => x.slot === slot && x.active);
-        const M = mainIds();
+        const M = studyIds();
         const recs = r.windows.filter(w => who && w.annotator_id === who.annotator_id && !w.practice && w.status === 'submitted' && D.byId[w.item_id]);
         const bad = recs.filter(w => w.window_sha1 && w.window_sha1 !== (D.sha1 && D.sha1[w.item_id]));
         const out = recs.sort((x, y) => (D.assign[slot] || []).indexOf(x.item_id) - (D.assign[slot] || []).indexOf(y.item_id)).map(w => ({
@@ -584,14 +584,31 @@
   function adjDecisions() {   // latest decision per (adjudicator, dispute)
     const out = {}; (ADJ.status ? ADJ.status.decisions : []).forEach(d => { (out[d.adjudicator_id] = out[d.adjudicator_id] || {})[d.dispute_id] = d; }); return out;
   }
+  // the gold segmentation as it stands: every window of the adjudication set whose disputed positions are ALL decided by
+  // the selected adjudicator (windows without disputes count: their gold is the agreed CUTs). Same rule as gold.json.
+  function liveGold() {
+    const S = ADJ.status; if (!S || !S.snapshot_id) return null;
+    const w = $('adjWho').value, D2 = adjDecisions()[w] || {}, amb = $('adjAmb').value, G = {}, open = [];
+    S.items.forEach(it => { const item = D.byId[it.item_id]; if (!item || item.practice) return;
+      if (it.disputes.some(d => !D2[d.id])) { open.push(it.item_id); return; }
+      const cuts = it.agreed.concat(it.disputes.filter(d => D2[d.id].decision === 'cut' || (D2[d.id].decision === 'ambiguous' && amb === 'cut')).map(d => d.pos));
+      G[it.item_id] = MX.snapUnits(item, cuts); });
+    return { G, open, who: w, amb };
+  }
   function renderAdj() {
     const S = ADJ.status; if (!S) return;
     const adjs = (last ? last.annotators : []).filter(a => a.role === 'adjudicator');
     const D2 = adjDecisions(), who = Array.from(new Set(adjs.map(a => a.annotator_id).concat(Object.keys(D2))));
+    const prevWho = $('adjWho').value;
     $('adjWho').innerHTML = who.map(w => '<option>' + esc(w) + '</option>').join('') || '<option value="">no adjudicator yet</option>';
+    if (prevWho && who.includes(prevWho)) $('adjWho').value = prevWho;
     if (!S.snapshot_id) { $('adjInfo').innerHTML = 'Not prepared yet.' + (adjs.length ? '' : ' Add an adjudicator under <b>Annotators</b> (role <i>Adjudicator</i>).'); $('adjOut').innerHTML = ''; $('adjGold').disabled = $('adjLog').disabled = true; return; }
     const all = S.items.reduce((t, it) => t.concat(it.disputes.map(d => ({ item_id: it.item_id, id: d.id }))), []), nAgreed = S.items.reduce((t, it) => t + it.agreed.length, 0);
-    $('adjInfo').innerHTML = 'Prepared ' + esc(String(S.snapshot_id).slice(0, 16).replace('T', ' ')) + ' UTC from ' + esc(S.items[0] && S.items[0].source || 'final segmentations') + ': <b>' + S.items.length + '</b> windows, <b>' + nAgreed + '</b> agreed CUTs (fixed), <b>' + all.length + '</b> disputed positions.';
+    const snaps = S.snapshots || [{ snapshot_id: S.snapshot_id, n_current: S.items.length, source: S.items[0] && S.items[0].source }];
+    const pend = adjPending();
+    $('adjPrepHint').textContent = pend.length ? pend.length + ' window(s) not in the set yet' + (pend.length < 8 ? ': ' + pend.join(', ') : '') : 'every window is in the set';
+    $('adjInfo').innerHTML = '<b>' + S.items.length + '</b> of ' + studyIds().length + ' study windows, <b>' + nAgreed + '</b> agreed CUTs (fixed), <b>' + all.length + '</b> disputed positions, in ' + snaps.filter(x => x.n_current).length + ' snapshot(s): ' +
+      snaps.filter(x => x.n_current).map(x => esc(String(x.snapshot_id).slice(0, 16).replace('T', ' ')) + ' UTC (' + x.n_current + ' windows' + (x.n_decisions != null ? ', ' + (x.n_decisions ? x.n_decisions + ' decision rows, locked' : 'no decision yet') : '') + ')').join('; ') + '.';
     let h = '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Adjudicator</th><th>Decided</th><th>Cut</th><th>No cut</th><th>Ambiguous</th><th>Without reason</th><th>Last decision</th></tr></thead><tbody>' +
       who.map(w => { const m = D2[w] || {}, v = Object.values(m), c = k => v.filter(x => x.decision === k).length, lastTs = v.reduce((t, x) => x.server_ts > t ? x.server_ts : t, '');
         return '<tr><td><b>' + esc(w) + '</b></td><td class="nm">' + v.length + ' / ' + all.length + '</td><td class="nm">' + c('cut') + '</td><td class="nm">' + c('no_cut') + '</td><td class="nm">' + c('ambiguous') + '</td><td class="nm">' + v.filter(x => !x.reason).length + '</td><td class="small">' + esc(String(lastTs).slice(0, 16).replace('T', ' ')) + '</td></tr>'; }).join('') + '</tbody></table></div>';
@@ -606,28 +623,43 @@
     $('adjOut').innerHTML = h; $('adjGold').disabled = !who.length; $('adjLog').disabled = false;
   }
   $('adjReload').addEventListener('click', loadAdj);
+  // windows that can still be prepared: every study window except those whose snapshot already has a decision
+  function adjLocked() { const S = ADJ.status; if (!S || !S.snapshot_id) return new Set();
+    if (S.locked) return new Set(S.locked);
+    return new Set((S.decisions || []).length ? S.items.map(it => it.item_id) : []); }      // older backend: one snapshot
+  function adjPending() { const S = ADJ.status, inSet = new Set(S && S.items ? S.items.map(it => it.item_id) : []); return reviewIds().filter(id => !inSet.has(id)); }
   $('adjPrepare').addEventListener('click', async () => {
     await loadReview();
     const people = reviewers().filter(a => a.slot);
     if (people.length !== 2) return msg('err', 'Adjudication needs exactly two active annotators with a slot (found ' + people.length + ').');
-    const ids = reviewIds(), items = [], missing = [];
+    const locked = adjLocked(), ids = reviewIds().filter(id => !locked.has(id)), items = [], missing = [], unchanged = [];
+    if (!ids.length) return msg('', 'Every window is already in the adjudication set with decisions; nothing to prepare.');
     ids.forEach(id => {
       const e1 = effective(people[0].annotator_id, id), e2 = effective(people[1].annotator_id, id), item = D.byId[id];
       if (!e1 || !e2) { missing.push(id); return; }
       const c1 = new Set(snapCuts(item, e1.cuts)), c2 = new Set(snapCuts(item, e2.cuts));
       const agreed = Array.from(c1).filter(x => c2.has(x)).sort((x, y) => x - y);
       const disputes = Array.from(new Set(Array.from(c1).concat(Array.from(c2)))).filter(x => !(c1.has(x) && c2.has(x))).sort((x, y) => x - y).map(pos => ({ id: rid(), pos }));
+      // a window already in the set (no decision yet) is prepared again only if its positions changed (e.g. a correction)
+      const prev = (ADJ.status && ADJ.status.items || []).find(x => x.item_id === id);
+      if (prev && JSON.stringify(prev.agreed) === JSON.stringify(agreed) && JSON.stringify(prev.disputes.map(d => d.pos)) === JSON.stringify(disputes.map(d => d.pos))) { unchanged.push(id); return; }
       items.push({ item_id: id, agreed, disputes });
     });
-    if (missing.length) return msg('err', 'Both annotators must have submitted every window first (' + missing.length + ' missing: ' + missing.map(esc).join(', ') + ').');
+    if (!items.length) return msg(missing.length ? 'err' : '', missing.length ? 'Both annotators must have submitted a window before it can be prepared (' + missing.length + ' not ready: ' + missing.map(esc).join(', ') + ').' : 'Nothing to prepare: every window is in the set and unchanged.');
     const nD = items.reduce((t, it) => t + it.disputes.length, 0), nA = items.reduce((t, it) => t + it.agreed.length, 0), nC = items.length;
-    if (!confirm('Prepare the adjudication from the final segmentations of ' + people.map(a => a.slot).join(' and ') + '?\n\n' + nC + ' windows, ' + nA + ' agreed CUTs (fixed), ' + nD + ' disputed positions.\n\nThis replaces a previous set only if no decision has been saved yet.')) return;
+    if (!confirm('Prepare the adjudication of ' + nC + ' window(s) from the final segmentations of ' + people.map(a => a.slot).join(' and ') + '?\n\n' + nA + ' agreed CUTs (fixed), ' + nD + ' disputed positions.' +
+      (locked.size ? '\n\nThe ' + locked.size + ' windows that already have decisions are not touched.' : '') +
+      (missing.length ? '\n\n' + missing.length + ' window(s) are not submitted by both annotators yet and are left out (prepare them later): ' + missing.join(', ') : '') +
+      (unchanged.length ? '\n\n' + unchanged.length + ' window(s) already in the set are unchanged and kept as they are.' : '') + '\n\nA window already in the set without a decision whose positions changed is replaced.')) return;
     try { await api('admin_adj_prepare', { items, source: 'final segmentations of ' + people.map(a => a.slot).join(', ') + ' (corrections applied)' }); msg('', 'Adjudication prepared: ' + nD + ' disputed positions in ' + nC + ' windows.'); loadAdj(); }
-    catch (err) { msg('err', err.code === 'has_decisions' ? 'Decisions have already been saved for the current set, so it cannot be replaced.' : 'Could not prepare: ' + esc(err.code || err.message)); }
+    catch (err) { msg('err', err.code === 'has_decisions' ? 'Decisions have already been saved for some of these windows, so they cannot be replaced' + (err.items ? ' (' + err.items.map(esc).join(', ') + ')' : '') + '. Reload and try again.' : 'Could not prepare: ' + esc(err.code || err.message)); }
   });
   $('adjGold').addEventListener('click', async () => {
     await loadAdj(); const S = ADJ.status, w = $('adjWho').value, D2 = (adjDecisions()[w] || {}), amb = $('adjAmb').value;
-    const undecided = [], gold = S.items.map(it => { const cuts = it.agreed.slice();
+    const inSet = new Set(studyIds());
+    const absent = Array.from(inSet).filter(id => !S.items.some(it => it.item_id === id));
+    if (absent.length && !confirm(absent.length + ' study window(s) are not in the adjudication set yet and will be missing from the file: ' + absent.join(', ') + '. Download anyway?')) return;
+    const undecided = [], gold = S.items.filter(it => inSet.has(it.item_id)).map(it => { const cuts = it.agreed.slice();
       it.disputes.forEach(d => { const x = D2[d.id]; if (!x) undecided.push(it.item_id + '@' + d.pos); else if (x.decision === 'cut' || (x.decision === 'ambiguous' && amb === 'cut')) cuts.push(d.pos); });
       return { item_id: it.item_id, cuts: cuts.sort((a, b) => a - b) }; });
     if (undecided.length && !confirm(undecided.length + ' disputed position(s) are not decided yet by ' + w + '; they will be left without a CUT. Download anyway?')) return;
@@ -666,13 +698,14 @@
   $('refFiles').addEventListener('change', async e => {
     const files = Array.from(e.target.files || []); if (!files.length) return;
     const texts = await Promise.all(files.map(f => f.text().then(t => ({ name: f.name, text: t }))));
-    const keyF = texts.find(f => /\.csv$/i.test(f.name)), judgeF = texts.filter(f => /\.jsonl$/i.test(f.name));
+    const keyFs = texts.filter(f => /\.csv$/i.test(f.name)), judgeF = texts.filter(f => /\.jsonl$/i.test(f.name));
     const next = REF ? JSON.parse(JSON.stringify(REF)) : { meta: {}, codes: {}, judges: {} };
     const problems = [];
-    if (keyF) {
+    // key files: normally one key.csv; several key files are merged (rows by item_id), and judge files with the
+    // same name are merged too (records by trace code).
+    for (const keyF of keyFs) {
       const rows = parseCsv(keyF.text);
-      if (!rows.length || !('char_start' in rows[0]) || !('window_sha1' in rows[0])) { msg('err', esc(keyF.name) + ' is not the Task A key (key.csv).'); return; }
-      next.meta = {}; next.codes = {};
+      if (!rows.length || !('char_start' in rows[0]) || !('window_sha1' in rows[0])) { msg('err', esc(keyF.name) + ' is not a Task A key (key.csv).'); return; }
       rows.filter(r => String(r.practice).toLowerCase() !== 'true').forEach(r => {
         if (!D.byId[r.item_id]) { problems.push(r.item_id + ' is not on the site'); return; }
         if (r.window_sha1 !== D.sha1[r.item_id]) { problems.push(r.item_id + ': window text differs from the key'); return; }
@@ -691,7 +724,7 @@
       // a judge may cover only part of the key (e.g. before a later model was judged): human–LLM agreement then
       // runs on the windows every selected judge covers, and the page says so
       if (!Object.keys(units).length) problems.push(name + ': no window of the key found in this file');
-      else next.judges[name] = units;
+      else next.judges[name] = Object.assign(next.judges[name] || {}, units);
     });
     if (problems.length) { msg('err', 'Not loaded: ' + problems.slice(0, 8).map(esc).join('; ') + (problems.length > 8 ? ' …' : '')); return; }
     next.loaded_at = new Date().toISOString(); REF = next; saveRefs(); e.target.value = '';
@@ -700,7 +733,7 @@
   $('refForget').addEventListener('click', () => { REF = null; saveRefs(); runAgreement(); });
   $('agrRun').addEventListener('click', () => runAgreement());
   $('agrAuto').addEventListener('change', e => { clearInterval(agrTimer); agrTimer = e.target.checked ? setInterval(() => { load(); }, 120000) : null; });
-  document.addEventListener('change', e => { if (e.target.closest('[data-agra],[data-agrj],input[name="agrData"]')) runAgreement(); });
+  document.addEventListener('change', e => { if (e.target.closest('[data-agra],[data-agrj],input[name="agrData"],#adjWho,#adjAmb')) runAgreement(); });
   $('agrDl').addEventListener('click', () => { if (AGR) download('taskA_agreement_' + D.id + '_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json', AGR); });
 
   function renderAgrAnnotators() {
@@ -734,16 +767,18 @@
             const cs = cor.filter(c => c.annotator_id === who.annotator_id && c.item_id === id).sort((a, b) => a.revision - b.revision), c = cs[cs.length - 1];
             if (c && c.action === 'correct' && String(c.original_version) === String(w.version)) { H[sl][id] = MX.snapUnits(D.byId[id], c.cuts); nCorr++; } }); });
       }
-      const names = Object.keys(H), total = mainIds().length;
+      const SET = studyIds();
+      const names = Object.keys(H), total = SET.length;
       if (names.length < 2) { st.innerHTML = 'Select at least two annotators with submitted windows.'; $('agrOut').innerHTML = ''; agrBusy = false; if (agrAgain) { agrAgain = false; runAgreement(); } return; }
-      const ids = mainIds().filter(id => names.every(a => H[a][id]));
+      const ids = SET.filter(id => names.every(a => H[a][id]));
       if (ids.length < 1) { st.innerHTML = 'No window submitted by all selected annotators yet (0 of ' + total + ').'; $('agrOut').innerHTML = ''; agrBusy = false; if (agrAgain) { agrAgain = false; runAgreement(); } return; }
       const jsel = new Set(Array.from(document.querySelectorAll('[data-agrj]')).filter(c => c.checked).map(c => c.dataset.agrj));
       const J = {}; if (REF) Object.keys(REF.judges || {}).filter(n => jsel.has(n)).forEach(n => { J[n] = REF.judges[n]; });
       const meta = REF && Object.keys(REF.meta || {}).length ? REF.meta : null;
+      await loadAdj(); const GOLD = liveGold();
       st.innerHTML = 'Computing on ' + ids.length + ' windows…';
       await new Promise(res => setTimeout(res, 20));
-      AGR = computeAgreement(H, J, ids, meta, { flagged: Array.from(flagged), seconds, total });
+      AGR = computeAgreement(H, J, ids, meta, { flagged: Array.from(flagged), seconds, total, gold: GOLD });
       renderAgreement(AGR); $('agrDl').disabled = false;
       st.className = 'note' + (ids.length < total ? ' warn' : '');
       st.innerHTML = (useCorr ? (corrMissing ? '<b>Original submissions</b> (the backend does not store corrections yet: deploy the updated Code.gs). ' : '<b>With researcher corrections:</b> ' + nCorr + ' annotator window(s) corrected. ') : '<b>Original submissions only.</b> ') + (ids.length < total ? '<b>Provisional:</b> ' : '<b>Complete:</b> ') + ids.length + ' of ' + total + ' windows submitted by all of ' + names.map(esc).join(', ') +
@@ -774,34 +809,30 @@
       pairs.push({ pair: [names[m], names[k]], table: hr.table, verdict: hr.verdict, lower: hr.lower, gran: hr.gran, flags: hr.flags, hh: hr.hh, hr: hr });
     }
     const all = names.length > 2 ? Object.assign(MX.multiAgreement(H, ids, IT), { alpha_exact: MX.alphaNominal(H, ids, IT) }) : null;
-    // human–LLM: windows every selected judge covers (all windows once every model has been judged)
-    const idsJ = ids.filter(id => Object.keys(J).every(j => J[j][id]));
-    let jv = null, primaryJ = pairs[0].hr;     // Part B: annotators A1, A2 (the first two selected)
+    // human–LLM: ONLY against the adjudicated gold, on the gold windows every selected judge covers
+    const gold = extra.gold, goldIds = gold ? studyIds().filter(id => gold.G[id]) : [];
+    const idsJ = goldIds.filter(id => Object.keys(J).every(j => J[j][id]));
+    let gv = null;
     if (Object.keys(J).length && idsJ.length >= 1) {
-      const BIJ = idsJ.length === ids.length ? BI : MX.bootIdx(idsJ.length, MX.N_BOOT, MX.SEED);
-      if (idsJ.length !== ids.length) primaryJ = MX.humanReliability({ [names[0]]: H[names[0]], [names[1]]: H[names[1]] }, [names[0], names[1]], idsJ, IT, BIJ);
-      jv = MX.judgesVsHumans(H, J, idsJ, IT, BIJ, primaryJ, meta);
+      const refs = {}; names.forEach(a => { if (idsJ.every(id => H[a][id])) refs[a] = H[a]; });
+      gv = MX.judgesVsGold(gold.G, J, idsJ, IT, MX.bootIdx(idsJ.length, MX.N_BOOT, MX.SEED), meta, refs);
+      if (idsJ.length < MIN_INFER) gv.rows.concat(gv.references).forEach(r => { r.kappa_B_ci = r.B_ci = r.F1_tol_ci = r.diff_from_best_ci = NA; });
     }
-    let strata = null, ranking = null;
+    let strata = null;
     if (meta) {
-      const idsM = ids.filter(id => meta[id]);
-      strata = MX.stratumTable(H[names[0]], H[names[1]], idsM, IT, meta, 'annotators');
-      if (jv) Object.keys(J).forEach(j => names.forEach(a => { strata = strata.concat(MX.stratumTable(J[j], H[a], idsJ.filter(id => meta[id]), IT, meta, j + '|' + a)); }));
-      ranking = jv ? MX.modelRanking(H, J, idsJ.filter(id => meta[id]), IT, meta) : null;
+      strata = MX.stratumTable(H[names[0]], H[names[1]], ids.filter(id => meta[id]), IT, meta, 'annotators');
+      if (gv) Object.keys(J).forEach(j => { strata = strata.concat(MX.stratumTable(J[j], gold.G, idsJ.filter(id => meta[id]), IT, meta, j)); });
     }
-    if (ids.length < MIN_INFER) oneWindow(pairs, strata, idsJ.length < MIN_INFER ? jv : null);
-    else if (jv && idsJ.length < MIN_INFER) oneWindow([], null, jv);
+    if (ids.length < MIN_INFER) oneWindow(pairs, strata, null);
     const sec = extra.seconds.slice().sort((a, b) => a - b);
     return { computed_at: new Date().toISOString(), dataset_id: D.id, windows: ids.length, windows_total: extra.total, window_ids: ids,
       annotators: names, judges: Object.keys(J), prereg: MX.PREREG, n_boot: MX.N_BOOT, seed: MX.SEED, tol_units: MX.TOL_UNITS,
       median_minutes_per_window: sec.length ? sec[sec.length >> 1] / 60 : null,
       inter_annotator: pairs.map(p => ({ pair: p.pair, table: p.table, verdict: p.verdict, kappa_B_lower95: p.lower, granularity: p.gran, flags: p.flags })),
       all_annotators: all,
-      human_llm: jv ? { windows: idsJ.length, annotator_kappa_B_on_these_windows: primaryJ.hh.kappa_B, table: jv.rows, per_annotator: Object.fromEntries(Object.keys(jv.detail).map(j => [j, jv.detail[j].perAnn])),
-        edits: Object.fromEntries(Object.keys(jv.detail).map(j => [j, jv.detail[j].errors])),
-        by_model: Object.fromEntries(Object.keys(jv.detail).map(j => [j, jv.detail[j].byModel])),
-        alt_test: Object.fromEntries(Object.keys(jv.detail).map(j => [j, jv.detail[j].alt])) } : null,
-      strata, ranking };
+      gold: gold ? { adjudicator: gold.who, ambiguous_rule: gold.amb, windows_adjudicated: goldIds.length, windows_open: gold.open } : null,
+      human_llm: gv ? { reference: 'adjudicated gold', windows: idsJ.length, window_ids: idsJ, table: gv.rows, annotators_vs_gold: gv.references } : null,
+      strata, ranking: gv ? gv.ranking : null };
   }
 
   function vClass(v) { return v === 'RELIABLE' ? 'ok' : v === 'ACCEPTABLE' ? 'mid' : v === 'NOT RELIABLE' ? 'no' : 'na'; }
@@ -820,54 +851,45 @@
     if (A.all_annotators) h += '<p class="small">All ' + A.annotators.length + ' annotators together: Fleiss-style κ<sub>B</sub> = <b>' + f3(A.all_annotators.kappa_B) + '</b>, π<sub>B</sub> = ' + f3(A.all_annotators.pi_B) + ', α (exact positions) = ' + f3(A.all_annotators.alpha_exact) + '.</p>';
     if (A.median_minutes_per_window != null) h += '<p class="small muted">Median active minutes per submitted window: ' + A.median_minutes_per_window.toFixed(1) + '.</p>';
 
+    h += '<h3 class="agr">Human–LLM agreement (against the adjudicated gold)</h3>';
+    if (!A.gold) h += '<div class="note warn small">No adjudicated gold yet: prepare the adjudication and let the adjudicator decide. Human–LLM agreement is computed only against the gold.</div>';
+    else if (!A.human_llm) h += '<div class="note warn small">' + A.gold.windows_adjudicated + ' of ' + A.windows_total + ' windows are fully adjudicated. ' + (A.judges.length ? 'The loaded judge files cover none of them.' : 'Load the key and judge files above to compare the judges with the gold.') + '</div>';
     if (A.human_llm) {
-      const T = A.human_llm.table, cols = T.map(r => r.judge);
-      const row = (label, f, cls) => '<tr><th class="rowh">' + label + '</th>' + T.map(r => (cls ? cls(r) : '<td class="nm">' + f(r) + '</td>')).join('') + '</tr>';
-      h += '<h3 class="agr">Human–LLM agreement</h3>' + (A.human_llm.windows < A.windows ? '<div class="note warn small">Computed on <b>' + A.human_llm.windows + ' of ' + A.windows + '</b> windows: the loaded judge files do not cover the others yet (e.g. a model added later). Δ and J1 compare with the annotators on the same ' + A.human_llm.windows + ' windows (annotator κ<sub>B</sub> there: ' + f3(A.human_llm.annotator_kappa_B_on_these_windows) + '). Load the updated judge files to include every window.</div>' : '') + '<p class="muted small">Each judge against every annotator (mean over annotators), as in Part B cell B4. Δ = judge κ<sub>B</sub> − annotator κ<sub>B</sub> (' + esc(A.annotators[0]) + '–' + esc(A.annotators[1]) + '); J1 = non-inferior (one-sided 95% lower bound of Δ above −' + P.noninferiority_delta + ', paired bootstrap); J2 = no model with a mean B gap below ' + P.model_gap_floor + ' (needs key.csv). The Alternative Annotator Test (ε = ' + P.alt_epsilon + ') is reported but does not decide validation.</p>';
-      h += '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th></th>' + cols.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
-        row('κ<sub>B</sub> (mean over annotators)', r => '<b>' + f3(r.kappa_B) + '</b> ' + fci(r.kappa_B_ci)) +
-        row('Δ vs annotators', r => f3(r.delta_vs_human)) + row('Δ one-sided 95% lower', r => f3(r.delta_lower95)) +
-        row('Ceiling ratio (judge κ<sub>B</sub> / annotator κ<sub>B</sub>)', r => f3(r.ceiling_ratio)) +
-        row('α, exact positions', r => f3(r.alpha_exact)) + row('Boundary Similarity B', r => f3(r.B)) +
-        row('F1 exact', r => f3(r.F1_exact)) + row('F1 within ' + MX.TOL_UNITS + ' units', r => f3(r.F1_tol)) +
+      const T = A.human_llm.table, R = A.human_llm.annotators_vs_gold || [], cols = T.concat(R);
+      const row = (label, f) => '<tr><th class="rowh">' + label + '</th>' + cols.map(r => '<td class="nm' + (r.kind === 'reference' ? ' muted' : '') + '">' + f(r) + '</td>').join('') + '</tr>';
+      const open = A.gold.windows_open.length, notJ = A.gold.windows_adjudicated - A.human_llm.windows;
+      h += '<div class="note' + (A.human_llm.windows < A.windows_total ? ' warn' : '') + ' small">Gold of adjudicator <b>' + esc(A.gold.adjudicator) + '</b> (ambiguous = ' + (A.gold.ambiguous_rule === 'cut' ? 'CUT' : 'no CUT') + '): computed on <b>' + A.human_llm.windows + ' of ' + A.windows_total + '</b> windows' +
+        (open ? '; ' + open + ' window(s) still have undecided positions and are left out until decided' : '') + (notJ > 0 ? '; ' + notJ + ' adjudicated window(s) are not in every loaded judge file' : '') + '.</div>';
+      h += '<p class="muted small">Each judge is compared with the gold segmentation (the reference): precision = judge boundaries matched within ' + MX.TOL_UNITS + ' units / judge boundaries, recall = matched / gold boundaries. Judges are ranked by κ<sub>B</sub>; "κ<sub>B</sub> below best" is the paired-bootstrap 95% CI of (best − judge): a judge whose interval includes 0 is not distinguishable from the best. Grey columns: each annotator against the same gold, for reference only (the gold contains every CUT both annotators made, so their scores are not comparable to a judge\'s).</p>';
+      h += '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th></th>' + cols.map(c => '<th' + (c.kind === 'reference' ? ' class="muted"' : '') + '>' + esc(c.judge) + (c.best ? ' ★' : '') + '</th>').join('') + '</tr></thead><tbody>' +
+        row('κ<sub>B</sub> vs gold', r => '<b>' + f3(r.kappa_B) + '</b> ' + fci(r.kappa_B_ci)) +
+        row('κ<sub>B</sub> below best (95% CI)', r => r.kind === 'reference' ? '' : r.best ? 'best' : f3(r.diff_from_best) + ' ' + fci(r.diff_from_best_ci)) +
+        row('π<sub>B</sub>', r => f3(r.pi_B)) + row('α, exact positions', r => f3(r.alpha_exact)) +
+        row('Boundary Similarity B', r => f3(r.B) + ' ' + fci(r.B_ci)) + row('F1 exact', r => f3(r.F1_exact)) +
+        row('F1 within ' + MX.TOL_UNITS + ' units', r => f3(r.F1_tol) + ' ' + fci(r.F1_tol_ci)) +
+        row('Precision (within ' + MX.TOL_UNITS + ')', r => f3(r.precision_tol)) + row('Recall (within ' + MX.TOL_UNITS + ')', r => f3(r.recall_tol)) +
         row('Pk ↓', r => f3(r.Pk)) + row('WindowDiff ↓', r => f3(r.WindowDiff)) +
-        row('Precision vs union of annotators', r => f3(r.precision_vs_union)) + row('Recall of boundaries both annotators agree on', r => f3(r.recall_of_agreed)) +
-        row('Boundaries per 100 units: judge / annotators', r => f3(r.density_judge) + ' / ' + f3(r.density_human)) +
-        row('Alt-test ω (winning rate)', r => f3(r.alt_omega)) + row('Alt-test ρ (judge advantage)', r => f3(r.alt_rho)) +
-        row('Worst model (mean B gap)', r => r.worst_model ? esc(r.worst_model) + ' (' + f3(r.worst_model_gap) + ')' : '—') +
-        row('Kruskal–Wallis p (gap by model)', r => f3(r.kruskal_p_models)) +
-        row('J1 non-inferior', null, r => yn(r.J1_noninferior)) + row('J2 no model failure', null, r => yn(r.J2_no_model_failure)) +
-        row('<b>Validated</b> (H not "not reliable", J1 and J2)', null, r => yn(r.VALIDATED)) + '</tbody></table></div>';
-      // per annotator
-      const PA = A.human_llm.per_annotator;
-      h += '<details><summary class="small" style="cursor:pointer;color:var(--green)">Each judge against each annotator</summary><div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Judge</th><th>Annotator</th><th>κ<sub>B</sub></th><th>π<sub>B</sub></th><th>α</th><th>B</th><th>F1 exact</th><th>F1@' + MX.TOL_UNITS + '</th><th>Pk ↓</th><th>WD ↓</th></tr></thead><tbody>' +
-        Object.keys(PA).map(j => Object.keys(PA[j]).map(a => { const s = PA[j][a]; return '<tr><td>' + esc(j) + '</td><td>' + esc(a) + '</td>' + ['kappa_B', 'pi_B', 'alpha_exact', 'B', 'F1_exact', 'F1_tol', 'Pk', 'WindowDiff'].map(k => '<td class="nm">' + f3(s[k]) + '</td>').join('') + '</tr>'; }).join('')).join('') + '</tbody></table></div></details>';
-      const E = A.human_llm.edits;
-      h += '<details><summary class="small" style="cursor:pointer;color:var(--green)">Edit breakdown (judge vs annotators) and Alternative Annotator Test</summary><div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Judge</th><th>Match</th><th>Near miss</th><th>Spurious (judge only)</th><th>Missed (annotator only)</th></tr></thead><tbody>' +
-        Object.keys(E).map(j => { const e = E[j], t = Math.max(1, e.match + e.near + e.spurious + e.missed); return '<tr><td>' + esc(j) + '</td>' + ['match', 'near', 'spurious', 'missed'].map(k => '<td class="nm">' + e[k] + ' (' + pct(e[k] / t) + ')</td>').join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
-        '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Judge</th><th>Annotator left out</th><th>ρ judge</th><th>ρ annotator</th><th>p</th><th>p (BY)</th><th>Judge wins</th></tr></thead><tbody>' +
-        Object.keys(A.human_llm.alt_test).map(j => A.human_llm.alt_test[j].rows.map(x => '<tr><td>' + esc(j) + '</td><td>' + esc(x.excluded) + '</td><td class="nm">' + f3(x.rho_f) + '</td><td class="nm">' + f3(x.rho_h) + '</td><td class="nm">' + f3(x.p) + '</td><td class="nm">' + f3(x.p_BY) + '</td>' + yn(x.judge_wins) + '</tr>').join('')).join('') + '</tbody></table></div></details>';
-      const BM = A.human_llm.by_model;
-      if (Object.values(BM).some(Boolean)) {
-        const models = Array.from(new Set([].concat.apply([], Object.values(BM).map(b => Object.keys(b || {}))))).sort();
-        h += '<details><summary class="small" style="cursor:pointer;color:var(--green)">Mean B gap by model (judge–annotator minus annotator–annotator)</summary><div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Judge</th>' + models.map(m => '<th>' + esc(m) + '</th>').join('') + '</tr></thead><tbody>' +
-          Object.keys(BM).map(j => '<tr><td>' + esc(j) + '</td>' + models.map(m => '<td class="nm">' + f3((BM[j] || {})[m]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></details>';
-      }
+        row('Boundaries per 100 units (gold ' + f3((T[0] || R[0]).density_gold) + ')', r => f3(r.density)) +
+        row('Match / near miss / spurious / missed', r => r.edits.match + ' / ' + r.edits.near + ' / ' + r.edits.spurious + ' / ' + r.edits.missed) +
+        '</tbody></table></div>';
+      const models = Array.from(new Set([].concat.apply([], T.map(r => Object.keys(r.by_model || {}))))).sort();
+      if (models.length) h += '<details><summary class="small" style="cursor:pointer;color:var(--green)">Mean B against the gold, by model</summary><div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Judge</th>' + models.map(m => '<th>' + esc(m) + '</th>').join('') + '</tr></thead><tbody>' +
+        cols.map(r => '<tr' + (r.kind === 'reference' ? ' class="muted"' : '') + '><td>' + esc(r.judge) + '</td>' + models.map(m => '<td class="nm">' + f3((r.by_model || {})[m]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></details>';
     }
     if (A.strata) {
       const pairs = Array.from(new Set(A.strata.map(s => s.pair.replace(/\|.*$/, ''))));
       const keyOf = s => s.stratum + '|' + s.level, levels = Array.from(new Set(A.strata.map(keyOf)));
       const cell = (pr, k) => { const v = A.strata.filter(s => s.pair.replace(/\|.*$/, '') === pr && keyOf(s) === k); if (!v.length) return '<td class="muted">—</td>'; const m = x => v.reduce((t, s) => t + s[x], 0) / v.length; return '<td class="nm">' + f3(m('B')) + ' <span class="muted small">[' + f3(m('lo')) + ', ' + f3(m('hi')) + ']</span></td>'; };
-      h += '<h3 class="agr">Strata (mean B, descriptive)</h3><p class="muted small">Annotator–annotator and each judge against the annotators (averaged over annotators), per model, domain, outcome and window position; 95% bootstrap CIs over windows. Each stratum holds only a few windows.</p>' +
-        '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Stratum</th><th>Level</th><th>n</th>' + pairs.map(p => '<th>' + esc(p === 'annotators' ? 'annotators' : p + ' – annotators') + '</th>').join('') + '</tr></thead><tbody>' +
+      h += '<h3 class="agr">Strata (mean B, descriptive)</h3><p class="muted small">Annotator–annotator (all submitted windows) and each judge against the gold (adjudicated windows), per model, domain, outcome and window position; 95% bootstrap CIs over windows. Each stratum holds only a few windows.</p>' +
+        '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Stratum</th><th>Level</th><th>n</th>' + pairs.map(p => '<th>' + esc(p === 'annotators' ? 'A1 – A2' : p + ' – gold') + '</th>').join('') + '</tr></thead><tbody>' +
         levels.map(k => { const s0 = A.strata.find(s => keyOf(s) === k); return '<tr><td>' + esc(s0.stratum) + '</td><td>' + esc(s0.level) + '</td><td class="nm">' + s0.n + '</td>' + pairs.map(p => cell(p, k)).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
     }
     if (A.ranking) {
       const js = A.judges;
-      h += '<h3 class="agr">Model ranking by segment density</h3><p class="muted small">Boundaries per 100 units for each analyzed model, under the annotators (mean) and under each judge; Spearman ρ of the model ranking, judge vs annotators. A ρ near 1 means the judge leaves the paper\'s model comparison unchanged.</p>' +
-        '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Model</th><th>Annotators</th>' + js.map(j => '<th>' + esc(j) + '</th>').join('') + '</tr></thead><tbody>' +
-        A.ranking.dens.map(d => '<tr><td>' + esc(d.model_code) + '</td><td class="nm">' + f3(d.human) + '</td>' + js.map(j => '<td class="nm">' + f3(d[j]) + '</td>').join('') + '</tr>').join('') +
-        '<tr class="tot"><td>Spearman ρ vs annotators</td><td></td>' + js.map(j => '<td class="nm">' + f3(A.ranking.rho[j]) + '</td>').join('') + '</tr></tbody></table></div>';
+      h += '<h3 class="agr">Model ranking by segment density</h3><p class="muted small">Boundaries per 100 units for each analyzed model, under the gold and under each judge (adjudicated windows); Spearman ρ of the model ranking, judge vs gold. A ρ near 1 means the judge leaves the paper\'s model comparison unchanged.</p>' +
+        '<div class="tbl-wrap"><table class="grid-tbl compact"><thead><tr><th>Model</th><th>Gold</th>' + js.map(j => '<th>' + esc(j) + '</th>').join('') + '</tr></thead><tbody>' +
+        A.ranking.dens.map(d => '<tr><td>' + esc(d.model_code) + '</td><td class="nm">' + f3(d.gold) + '</td>' + js.map(j => '<td class="nm">' + f3(d[j]) + '</td>').join('') + '</tr>').join('') +
+        '<tr class="tot"><td>Spearman ρ vs gold</td><td></td>' + js.map(j => '<td class="nm">' + f3(A.ranking.rho[j]) + '</td>').join('') + '</tr></tbody></table></div>';
     }
     $('agrOut').innerHTML = h;
   }
