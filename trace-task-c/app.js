@@ -14,6 +14,8 @@
   const params = new URLSearchParams(location.search);
   const SESSION = params.get('scored') === '1' ? 'scored-test' : 'main';
   const LOGIN_KEY = 'taskc:login:' + SESSION;
+  // Data epoch (config.js): saved progress of another epoch, in this browser or on the server, is ignored (a fresh start).
+  const EPOCH = String(CFG.dataEpoch || '');
   const TYPE_NAME = { doubt: 'Doubt item', check: 'Check item', revision: 'Revision item' };
 
   let D = null;          // loaded data: study, items, byId, sha256, assignments, Q, guide (intro + step guidance), key
@@ -90,7 +92,7 @@
     POS = {};
     SEQ.forEach(function (e, i) { POS[e.item_id] = i; });
     const local = readJson(localStorage.getItem(stateKey()));
-    S = local && local.annotator_id === a.annotator_id ? local : null;
+    S = local && local.annotator_id === a.annotator_id && String(local.epoch || '') === EPOCH ? local : null;
     if (API) {
       show('loading');
       $('loadingMsg').textContent = 'Signing in…';
@@ -107,7 +109,7 @@
           }
           throw new Error(r && (r.detail || r.error) || 'no response');
         }
-        if (r.state && (!S || String(r.state.updated_at || '') > String(S.updated_at || ''))) {
+        if (r.state && String(r.state.epoch || '') === EPOCH && (!S || String(r.state.updated_at || '') > String(S.updated_at || ''))) {
           S = r.state;
           S.responses = {};
           (r.responses || []).forEach(function (x) { S.responses[x.item_id] = x; });
@@ -121,7 +123,7 @@
       }
     }
     if (!S) {
-      S = { v: 1, annotator_id: a.annotator_id, domain: a.domain, session: SESSION, started_at: now(), updated_at: now(),
+      S = { v: 1, epoch: EPOCH, annotator_id: a.annotator_id, domain: a.domain, session: SESSION, started_at: now(), updated_at: now(),
         pos: 0, cur: null, paused: null, reopening: null, seen: {}, instructions_done: false, feedback_for: null,
         finished_at: null, exports: {}, problems: {}, responses: {} };
       dirty._state = 1;
@@ -135,7 +137,7 @@
     route();
     if (resumed && S.cur) U.toast('Welcome back. You continue where you left off.');
   }
-  function stateKey() { return 'taskc:' + D.study.study_id + ':' + SESSION + ':' + ME.annotator_id; }
+  function stateKey() { return 'taskc:' + (EPOCH ? EPOCH + ':' : '') + D.study.study_id + ':' + SESSION + ':' + ME.annotator_id; }
 
   /* =========================================================== persistence */
   function persist(ids) {
