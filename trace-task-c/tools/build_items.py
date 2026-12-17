@@ -45,14 +45,6 @@ def load_benchmark(path):
     return {r["uid"]: r for r in csv.DictReader(open(path, encoding="utf-8"))}
 
 
-def gold_answer(b):
-    ans = (b.get("answer") or "").strip()
-    unit = (b.get("unit") or "").strip()
-    if not ans:
-        return None
-    return ans + (" " + unit if unit else "")
-
-
 class Trace:
     def __init__(self, tid, t):
         self.tid, self.t = tid, t
@@ -110,10 +102,7 @@ def build(measures_files, bench, block_size=12, seed="taskc-1", items_version=No
                 raise SystemExit(f"{tr.t['problem_id']}: not in the benchmark file")
             if b["domain"] not in DOMAINS:
                 raise SystemExit(f"{tr.t['problem_id']}: domain {b['domain']!r}")
-            problem = {"text": tr.t["question"].strip()}
-            ga = gold_answer(b)
-            if ga:
-                problem["gold_answer"] = ga
+            problem = {"text": tr.t["question"].strip()}  # no answer: the study shows none (the AI's may be wrong)
             iid = "C-" + h(kind, tr.tid, anchor_ids)[:10]
             return iid, {"item_id": iid, "type": kind, "domain": b["domain"], "practice": False, "block": 1,
                          "problem": problem}

@@ -9,7 +9,8 @@
   const CFG = window.TASK_CONFIG || {};
   const API = String(CFG.apiUrl || '').trim();
   const FILES = Object.assign({ items: 'data/items.json', assignments: 'data/assignments.json', questions: 'data/questions.json',
-    guidelines: 'data/guidelines.md', practiceKey: 'data/practice_key.json' }, CFG.files || {});
+    guidelines: 'data/guidelines.md', practiceKey: 'data/practice_key.json',
+    trajectories: 'data/trajectories.json' }, CFG.files || {});
   const params = new URLSearchParams(location.search);
   const SESSION = params.get('scored') === '1' ? 'scored-test' : 'main';
   const LOGIN_KEY = 'taskc:login:' + SESSION;
@@ -33,10 +34,12 @@
     try {
       const res = await Promise.all([
         U.loadItems(FILES.items), U.fetchJson(FILES.assignments), U.fetchJson(FILES.questions), U.fetchText(FILES.guidelines),
-        fetch(FILES.practiceKey, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
+        fetch(FILES.practiceKey, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+        fetch(FILES.trajectories, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
       ]);
       D = res[0];
       D.assignments = res[1]; D.Q = res[2]; D.guide = U.splitGuide(res[3]); D.key = res[4] || {};
+      D.traj = (res[5] && res[5].trajectories) || {};
     } catch (e) {
       showError(e);
       return;
@@ -308,10 +311,10 @@
     } else if (scr.kind === 'problem') {
       const all = [], shownAt = Date.now();
       SEQ.forEach(function (x) { const q = C.problemId(D.byId[x.item_id]); if (all.indexOf(q) < 0) all.push(q); });
-      const withGold = D.items.filter(function (x) { return C.problemId(x) === scr.pid && x.problem.gold_answer; })[0];
       const nItems = SEQ.filter(function (x) { return C.problemId(D.byId[x.item_id]) === scr.pid; }).length;
+      const traj = (D.traj[scr.pid] || {}).segments || [];
       const ack = h('input#probAck', { type: 'checkbox', onchange: function () { go.disabled = !ack.checked; } });
-      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the final answer that is unclear to you' });
+      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the reasoning that is unclear to you' });
       go.disabled = true;
       scr.onGo = function () {
         if (!ack.checked) return;
@@ -323,15 +326,17 @@
       };
       put(host,
         h('p.eyebrow', 'Question ' + (all.indexOf(scr.pid) + 1) + ' of ' + all.length),
-        h('h1.h1', 'Read the question and the final answer'),
-        h('p.lede', 'An AI model answered this question, and we want to analyze its reasoning. ' +
-          (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this question. Read the question and the final answer carefully: ' +
-          'you need to understand both to judge the reasoning. The question stays visible above each of these items.'),
-        h('div.card.pad.probcard',
+        h('h1.h1', 'Read the question and the AI’s reasoning'),
+        h('p.lede', 'An AI model answered this question. Below is its full reasoning, which we want to examine. ' +
+          'The reasoning and its final answer are not necessarily correct: they may be correct or incorrect. ' +
+          (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this reasoning. Read the question and the reasoning carefully: ' +
+          'you need to understand them to judge the items. The question stays visible above each item.'),
+        h('div.card.probcard',
           h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
-          h('p.cap', 'Final answer'), U.mtext('div.gold', withGold ? withGold.problem.gold_answer : '(not given)'),
-          h('p.small.muted', 'This final answer is not necessarily correct: it may be correct or incorrect.')),
-        h('label.ack', ack, ' I have read the question and the final answer, and both are clear to me.'),
+          h('p.cap', 'AI-generated reasoning' + (traj.length ? ' · ' + traj.length + ' segments' : '')),
+          traj.length ? h('div.trajbox', traj.map(function (sg) { return h('div.trajseg', h('span.trajn', String(sg.idx)), U.mtext('div.trajt', sg.text)); }))
+            : h('p.small.muted', '(The full reasoning is not available.)')),
+        h('label.ack', ack, ' I have read the question and the AI’s reasoning, and both are clear to me.'),
         h('label.ack-note', note),
         h('div.row', go));
       U.math(host);
@@ -345,7 +350,7 @@
           h('li', h('b', 'Step 1. '), 'Decide whether the highlighted segment really is a revision.'),
           h('li', h('b', 'Step 2. '), 'Two extracted statements appear, the ', h('i', Q.prior_label.toLowerCase()), ' and the ', h('i', Q.revised_label.toLowerCase()),
             '. Judge whether each is faithful to the reasoning and how they are related.'),
-          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true. Only now the gold answer and the reference solution are shown. ' + Q.truth_rules),
+          h('li', h('b', 'Step 3. '), 'Judge whether each claim is true for the question. ' + Q.truth_rules),
           h('li', h('b', 'Step 4 (some items). '), 'Tick the later segments that depend on the question on which the claims differ, and say which value each uses.')),
         stats([['Items done', done], ['Items left', total - done]]),
         h('div.row', go));
@@ -633,7 +638,7 @@
     return h('div.box.resources',
       h('p.cap', 'Resources for this step'),
       h('p.rules', R.truth_rules),
-      h('div.res', h('p.cap', 'Gold answer'), U.mtext('div.gold', it.problem.gold_answer || '(not given)')),
+      it.problem.gold_answer ? h('div.res', h('p.cap', 'Gold answer'), U.mtext('div.gold', it.problem.gold_answer)) : null,
       it.problem.reference_solution ? h('details.res', { open: true }, h('summary', 'Reference solution'), U.mtext('div.refsol', it.problem.reference_solution)) : null,
       h('label.res', h('p.cap', 'Scratch notes'), scratch));
   }

@@ -19,6 +19,7 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
 | `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
 | `config.js` | Backend URL, contact e-mail, data file paths |
 | `data/items.json` | The study items (real Task B gold data) |
+| `data/trajectories.json` | The full AI reasoning of each question, shown on the question screen (`tools/build_trajectories.py`) |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
 | `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
@@ -53,12 +54,14 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
    It opens once per step for each annotator (recorded in the session state, logged as `guide_shown`). Afterwards the
    **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
    top bar opens a side panel with the current step first, then the introduction and every step.
-   **Question screen**: before the first item of each question (problem), the annotator reads the question and the final
-   answer (told that an AI model answered the question, and that the final answer may be correct or incorrect) and ticks
-   “I have read the question and the final answer, and both are clear to me” (Continue stays
-   disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`, time, seconds on
-   the screen, note) is in the export's `problems` list, in the *Events* sheet (`problem_ack`) and in the session state.
-   Note: the answer is therefore known before the revision items' steps 1–2 (those steps still do not show it).
+   **Question screen**: before the first item of each question (problem), the annotator reads the question and the
+   AI model's **full reasoning** (`data/trajectories.json`, one trajectory per question), told that it is AI-generated,
+   that we want to examine it, and that it and its final answer may be correct or incorrect. No reference answer is
+   shown anywhere. The annotator ticks “I have read the question and the AI’s reasoning, and both are clear to me”
+   (Continue stays disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`,
+   time, seconds on the screen, note) is in the export's `problems` list, in the *Events* sheet (`problem_ack`) and in
+   the session state. Note: having read the whole reasoning, the annotator knows what comes after each item's anchor
+   (the staged reveal inside an item is kept, but it no longer hides the later reasoning from them).
 3. **Practice**: the domain's practice items in the order doubt, check, revision. After each, the annotator's answers
    are shown next to the practice key with the feedback text. Practice answers are stored with `practice: true`.
 4. **Scored items**, block by block: blocks with doubt/check items first, then revision-only blocks, each group in
@@ -79,8 +82,8 @@ Enter moves to the next step. Every item has a comment box and the flag “Somet
 steps reached so far: in a doubt item the following reasoning is not in the page at step 1; in a check item the target
 and the check episode are shown together from step 1, and the annotator looks in the reasoning before the check for the
 reason to check (a change from Section 6.3 of the specification, which hid the episode at step 1; for a target
-`["approach"]` the episode still appears at step 2); in a revision item the gold answer and the reference solution are in the page
-only at step 3 (with the scratch notes; no time limit is shown). Answers of completed steps are
+`["approach"]` the episode still appears at step 2); in a revision item step 3 shows the scratch notes (and a gold answer only if the data has one: the study data has
+none; no time limit is shown). Answers of completed steps are
 locked. Answering *no* to `is_doubt`, `is_check` or `is_revision` ends the item; fields that were not asked are `null`.
 Step 4 of a revision item appears whenever the item has a propagation block.
 
@@ -129,7 +132,7 @@ follow in their own blocks. The items left out of the sample are listed in the p
 
 Segments are numbered by their position in the whole trace; an item shows the 30 segments before its anchor, more when
 its target or earlier checks lie further back; a doubt item shows the reasoning up to ~800 tokens after it (at least to
-the judge's response). Problem text from the trace, gold answer from `benchmark.csv`.
+the judge's response). Problem text from the trace; no answer is included.
 
 Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
 practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real

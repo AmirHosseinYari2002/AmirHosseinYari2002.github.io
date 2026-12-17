@@ -25,7 +25,7 @@ function serve() {
       if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { rsp.writeHead(404); rsp.end(); return; }
       rsp.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' });
       // local-only mode: never call the real backend from a test; always the test fixtures (tests/fixtures)
-      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''").replace(/'data\/(items|practice_key|assignments)\.json'/g, "'tests/fixtures/$1.json'")); return; }
+      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''").replace(/'data\/(items|practice_key|assignments|trajectories)\.json'/g, "'tests/fixtures/$1.json'")); return; }
       fs.createReadStream(p).pipe(rsp);
     }).listen(0, () => res(srv));
   });
@@ -162,9 +162,10 @@ async function answerKey(p, t) {
   let dl = null;
   await p.waitForSelector('#v-screen:not([hidden])');
   const qs = await p.textContent('#screenHost');
-  assert.ok(qs.includes('Read the question and the final answer') && qs.includes('may be correct or incorrect') && qs.includes('{2, 3}'), 'question screen before the first item');
+  assert.ok(qs.includes('Read the question and the AI’s reasoning') && qs.includes('may be correct or incorrect') && !qs.includes('{2, 3}'), 'question screen before the first item');
+  assert.ok(await p.locator('#screenHost .trajseg').count() >= 8 && qs.includes('16 - 20 + 6'), 'full reasoning not on the question screen');
   await screenGo(p);
-  ok('question screen (question + correct answer, "clear to me" tick required) before the first item of a question');
+  ok('question screen (question + full AI reasoning, no answer, "clear to me" tick required) before the first item of a question');
   for (const id of ['T-D1', 'T-K1', 'T-R1']) {
     while (await p.locator('#v-screen:not([hidden])').count()) await screenGo(p);
     await p.waitForSelector('#v-item:not([hidden])');

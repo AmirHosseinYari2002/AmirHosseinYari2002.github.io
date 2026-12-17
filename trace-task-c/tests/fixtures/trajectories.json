@@ -1,0 +1,41 @@
+{
+ "items_version": "fixture-1",
+ "trajectories": {
+  "Qd27a25623704": {
+   "segments": [
+    {
+     "idx": 1,
+     "text": "Hmm, let me think."
+    },
+    {
+     "idx": 2,
+     "text": "x^2 - 5x + 6 = 0 factors as (x - 2)(x - 4)."
+    },
+    {
+     "idx": 3,
+     "text": "That gives x = 2 or x = 4."
+    },
+    {
+     "idx": 4,
+     "text": "Wait, is x = 4 really a root?"
+    },
+    {
+     "idx": 5,
+     "text": "Check: 16 - 20 + 6 = 2, not 0."
+    },
+    {
+     "idx": 6,
+     "text": "No: the factors must multiply to 6 and add to 5, so (x - 2)(x - 3)."
+    },
+    {
+     "idx": 7,
+     "text": "So the roots are x = 2 and x = 3."
+    },
+    {
+     "idx": 8,
+     "text": "Guessing factors is error-prone; let me use the quadratic formula instead."
+    }
+   ]
+  }
+ }
+}

@@ -11,6 +11,7 @@ window.TASK_CONFIG = {
     assignments: 'data/assignments.json',
     questions: 'data/questions.json',
     guidelines: 'data/guidelines.md',
-    practiceKey: 'data/practice_key.json'
+    practiceKey: 'data/practice_key.json',
+    trajectories: 'data/trajectories.json'
   }
 };
