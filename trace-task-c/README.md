@@ -28,6 +28,7 @@ data** (adjudicated gold segments and labels): see [Real items from the Task B g
 | `tools/validate.js` | Checks `items.json` (and exports) before deploying |
 | `tools/taskC_measures.ipynb` | Colab: runs the four measures on the Task B gold data and builds `items.json` |
 | `tools/taskb_gold_run.py`, `tools/taskc_export_measures.py`, `tools/build_items.py` | The notebook's steps (embedded in it) |
+| `tools/taskc_anatomy.py` | The package's command line, with independent judge requests sent in parallel (same requests and records) |
 | `tests/` | `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
 
 ## Demo
@@ -99,7 +100,11 @@ project folder on Drive, `Reasoning Behavior/`):
    the run and replaces the labels inside its windows by the **gold labels** (`taskb_gold_run.py`; the package reseals
    the stage). The notebook checks that every window of `traces.js` is in exactly one run;
 2. runs reasoning-anatomy **v1.8.14** `inspect-quality`, `inspect-coverage`, `revise-quality` and `revise-incorporation`
-   on it (checkpointed to Drive; set `JUDGE_MODEL`/`JUDGE_SETTINGS` to the paper's quality judge);
+   on it (checkpointed to Drive; set `JUDGE_MODEL`/`JUDGE_SETTINGS` to the paper's quality judge). v1.8.14 sends
+   these requests one at a time (more than a day for the ~6,000 requests); `taskc_anatomy.py` runs the package's own
+   stage code on shards of the independent jobs through one judge client (at most 8 requests in flight), so every
+   prompt, request file and record is the package's own. A sequential and a parallel run gave identical reports, also
+   after an interrupt and resume. Three Task B runs are measured at a time (`RUNS_AT_ONCE`);
 3. exports the outputs to `TaskC/measures/<MODEL>[@<group>].json` (**private**: verdicts; `taskc_export_measures.py`);
 4. builds the items (`build_items.py`): `TaskC/site/items.json` and the private `TaskC/private/key.json`.
 
