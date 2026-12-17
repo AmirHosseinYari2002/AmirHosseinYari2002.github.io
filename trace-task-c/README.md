@@ -90,15 +90,17 @@ answer is in `items.json` itself (the site only shows it at step 3); a determine
 
 ## Real items from the Task B gold data
 
-The items are the quality judges' own inputs, on the **adjudicated human gold data of Task B** (36 windows, 1,066 gold
-segments, labels agreed or adjudicated). `tools/taskC_measures.ipynb` (Colab; reads and writes the project folder on
-Drive, `Reasoning Behavior/`):
+The items are the quality judges' own inputs, on the **adjudicated human gold data of Task B** (42 windows, 1,314 gold
+segments, 84 of them REVISE; labels agreed or adjudicated). `tools/taskC_measures.ipynb` (Colab; reads and writes the
+project folder on Drive, `Reasoning Behavior/`):
 
-1. for each creator model, copies the Task B run on the gold segments (`TaskB/judge_study/labels/g3.8-flash/<MODEL>/run.tar.gz`)
-   and replaces the labels inside the windows by the **gold labels** (`taskb_gold_run.py`; the package reseals the stage);
+1. for each Task B run on the gold segments (per creator model: `TaskB/judge_study/labels/g3.8-flash/<MODEL>/run.tar.gz`
+   for the first 36 windows and `…/g3.8-flash/append-2026-12-15/<MODEL>/run.tar.gz` for the 6 appended windows), copies
+   the run and replaces the labels inside its windows by the **gold labels** (`taskb_gold_run.py`; the package reseals
+   the stage). The notebook checks that every window of `traces.js` is in exactly one run;
 2. runs reasoning-anatomy **v1.8.14** `inspect-quality`, `inspect-coverage`, `revise-quality` and `revise-incorporation`
    on it (checkpointed to Drive; set `JUDGE_MODEL`/`JUDGE_SETTINGS` to the paper's quality judge);
-3. exports the outputs to `TaskC/measures/<MODEL>.json` (**private**: verdicts; `taskc_export_measures.py`);
+3. exports the outputs to `TaskC/measures/<MODEL>[@<group>].json` (**private**: verdicts; `taskc_export_measures.py`);
 4. builds the items (`build_items.py`): `TaskC/site/items.json` and the private `TaskC/private/key.json`.
 
 Every doubt candidate, check and revision whose anchor is in a study window becomes an item (checks whose target the
@@ -107,6 +109,8 @@ numbered by their position in the whole trace; an item shows the 30 segments bef
 or earlier checks lie further back; a doubt item shows the reasoning up to ~800 tokens after it (at least to the
 judge's response). Per domain: one practice item of each type from a different window (block 0), then doubt and check
 items mixed in blocks of 12, then revision items. Problem text from the trace, gold answer from `benchmark.csv`.
+`MAX_PER_TYPE` (notebook) / `--max-per-type doubt=24,check=24,revision=36` (builder) caps the scored items per domain
+and type, sampled evenly over the windows (revisions with a propagation block first), to keep a session within a day.
 
 Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
 practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real

@@ -98,6 +98,16 @@ def main():
     data2 = build_items.build(files, build_items.load_benchmark(bench), block_size=5)[0]
     assert data2 == data
     ok("deterministic")
+    capped, ckey, cexcl, _ = build_items.build(files, build_items.load_benchmark(bench), block_size=5,
+                                               max_per_type={"doubt": 3, "check": 4})
+    for dom in ("math", "physics", "chemistry"):
+        sc = [it for it in capped["items"] if it["domain"] == dom and not it["practice"]]
+        n_d, n_c = sum(it["type"] == "doubt" for it in sc), sum(it["type"] == "check" for it in sc)
+        assert n_d == 3 and n_c == 4, (dom, n_d, n_c)
+    wins = {ckey[it["item_id"]]["window"] for it in capped["items"] if it["domain"] == "math" and it["type"] == "check"}
+    assert len(wins) == 2, wins          # math has two windows: the sample takes from both
+    assert len(cexcl) > len(excluded) and set(ckey) == {it["item_id"] for it in capped["items"]}
+    ok("--max-per-type samples evenly over the windows and lists the rest in the key")
     out = tmp / "items.json"
     out.write_text(json.dumps(data))
     r = subprocess.run(["node", str(ROOT / "tools/validate.js"), str(out)], capture_output=True, text=True)

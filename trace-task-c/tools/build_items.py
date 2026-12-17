@@ -14,7 +14,9 @@ Population (every judge output whose anchor lies in a study window, i.e. on the 
 Segments are numbered by their position in the trace (package segment id + 1). context_before holds the
 CONTEXT segments before the anchor, extended back to every segment the item names (target, earlier checks).
 Blocks per domain: one practice item of each type (block 0), then the doubt and check items shuffled into blocks of
---block-size, then the revision items in their own blocks. The order is fixed by --seed.
+--block-size, then the revision items in their own blocks. The order is fixed by --seed. --max-per-type caps the scored
+items of a type per domain (a sample spread evenly over the windows; revisions with a propagation block first); the
+items left out are listed in the key.
 
 Writes items.json (no model, trace, verdict or judge answer: blinding) and, in --private, key.json (item -> trace,
 model, window, the judge's answers, the gold labels of the anchor) and practice_key_template.json (fill in the
@@ -92,7 +94,8 @@ class Trace:
         return self.segs[self.pos[sid]]["gold"] if sid in self.pos else None
 
 
-def build(measures_files, bench, block_size=12, seed="taskc-1", items_version=None, study_id="quality-validation"):
+def build(measures_files, bench, block_size=12, seed="taskc-1", items_version=None, study_id="quality-validation",
+          max_per_type=None):
     items, key, excluded = [], {}, []
     for path in sorted(measures_files):
         m = json.load(open(path, encoding="utf-8"))
@@ -202,6 +205,27 @@ def build(measures_files, bench, block_size=12, seed="taskc-1", items_version=No
             pick["practice"], pick["block"] = True, 0
             used_windows.add(key[pick["item_id"]]["window"])
             practice_template[pick["item_id"]] = {"feedback": ""}
+        for kind, cap in (max_per_type or {}).items():   # optional sample: spread evenly over the windows
+            pool = [it for it in mine if it["type"] == kind and not it["practice"]]
+            if cap is None or len(pool) <= cap:
+                continue
+            by_win = {}
+            for it in sorted(pool, key=lambda it: (it.get("propagation") is None, h(seed, "sample", it["item_id"]))):
+                by_win.setdefault(key[it["item_id"]]["window"], []).append(it)
+            wins = sorted(by_win, key=lambda w: h(seed, "window", w))
+            chosen = []
+            while len(chosen) < cap:
+                for w in wins:
+                    if by_win[w] and len(chosen) < cap:
+                        chosen.append(by_win[w].pop(0))
+            drop = {it["item_id"] for it in pool} - {it["item_id"] for it in chosen}
+            for it in pool:
+                if it["item_id"] in drop:
+                    k = key.pop(it["item_id"])
+                    excluded.append({"type": kind, "model": k["model"], "trace_id": k["trace_id"],
+                                     "unit_ids": k["anchor_unit_ids"], "reason": f"not sampled (at most {cap} per domain)"})
+            items[:] = [it for it in items if it["item_id"] not in drop]
+            mine = [it for it in mine if it["item_id"] not in drop]
         dc = sorted((it for it in mine if not it["practice"] and it["type"] != "revision"),
                     key=lambda it: h(seed, "order", it["item_id"]))
         rv = sorted((it for it in mine if not it["practice"] and it["type"] == "revision"),
@@ -230,10 +254,15 @@ def main(argv=None):
     ap.add_argument("--block-size", type=int, default=12)
     ap.add_argument("--seed", default="taskc-1")
     ap.add_argument("--items-version")
+    ap.add_argument("--max-per-type", default="",
+                    help="scored items per domain and type, e.g. doubt=24,check=24,revision=36 (default: all)")
     args = ap.parse_args(argv)
+    caps = {k: int(v) for k, v in (x.split("=") for x in args.max_per_type.split(",") if x)}
+    if set(caps) - {"doubt", "check", "revision"}:
+        raise SystemExit("--max-per-type: types are doubt, check, revision")
     files = [f for pat in args.measures for f in (glob.glob(pat) or [pat])]
     data, key, excluded, practice = build(files, load_benchmark(args.benchmark), args.block_size, args.seed,
-                                          args.items_version)
+                                          args.items_version, max_per_type=caps)
     args.items.parent.mkdir(parents=True, exist_ok=True)
     args.items.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     args.private.mkdir(parents=True, exist_ok=True)
