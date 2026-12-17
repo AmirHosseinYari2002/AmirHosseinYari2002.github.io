@@ -1,0 +1,152 @@
+{
+  "study": {
+    "study_id": "quality-validation-demo",
+    "items_version": "demo-1",
+    "block_size": 12,
+    "truth_cap_seconds": 480,
+    "context_collapse_chars": 1500
+  },
+  "items": [
+    {
+      "item_id": "DEMO-D1",
+      "type": "doubt",
+      "domain": "demo",
+      "practice": true,
+      "block": 0,
+      "problem": {
+        "text": "Solve x^2 - 5x + 6 = 0."
+      },
+      "context_before": [
+        {
+          "idx": 1,
+          "text": "Hmm, let me think."
+        },
+        {
+          "idx": 2,
+          "text": "x^2 - 5x + 6 = 0 factors as (x - 2)(x - 4)."
+        },
+        {
+          "idx": 3,
+          "text": "That gives x = 2 or x = 4."
+        }
+      ],
+      "anchor": [
+        {
+          "idx": 4,
+          "text": "Wait, is x = 4 really a root?"
+        }
+      ],
+      "context_after": [
+        {
+          "idx": 5,
+          "text": "Check: 16 - 20 + 6 = 2, not 0."
+        },
+        {
+          "idx": 6,
+          "text": "No: the factors must multiply to 6 and add to 5, so (x - 2)(x - 3)."
+        },
+        {
+          "idx": 7,
+          "text": "So the roots are x = 2 and x = 3."
+        },
+        {
+          "idx": 8,
+          "text": "Guessing factors is error-prone; let me use the quadratic formula instead."
+        }
+      ]
+    },
+    {
+      "item_id": "DEMO-K1",
+      "type": "check",
+      "domain": "demo",
+      "practice": true,
+      "block": 0,
+      "problem": {
+        "text": "Solve x^2 - 5x + 6 = 0."
+      },
+      "context_before": [
+        {
+          "idx": 1,
+          "text": "Hmm, let me think."
+        },
+        {
+          "idx": 2,
+          "text": "x^2 - 5x + 6 = 0 factors as (x - 2)(x - 4)."
+        },
+        {
+          "idx": 3,
+          "text": "That gives x = 2 or x = 4."
+        },
+        {
+          "idx": 4,
+          "text": "Wait, is x = 4 really a root?"
+        }
+      ],
+      "target": [
+        3
+      ],
+      "anchor": [
+        {
+          "idx": 5,
+          "text": "Check: 16 - 20 + 6 = 2, not 0."
+        }
+      ],
+      "earlier_checks": []
+    },
+    {
+      "item_id": "DEMO-R1",
+      "type": "revision",
+      "domain": "demo",
+      "practice": true,
+      "block": 0,
+      "problem": {
+        "text": "Solve x^2 - 5x + 6 = 0.",
+        "gold_answer": "{2, 3}",
+        "reference_solution": "x^2 - 5x + 6 = (x - 2)(x - 3), so x = 2 or x = 3."
+      },
+      "context_before": [
+        {
+          "idx": 1,
+          "text": "Hmm, let me think."
+        },
+        {
+          "idx": 2,
+          "text": "x^2 - 5x + 6 = 0 factors as (x - 2)(x - 4)."
+        },
+        {
+          "idx": 3,
+          "text": "That gives x = 2 or x = 4."
+        },
+        {
+          "idx": 4,
+          "text": "Wait, is x = 4 really a root?"
+        },
+        {
+          "idx": 5,
+          "text": "Check: 16 - 20 + 6 = 2, not 0."
+        }
+      ],
+      "anchor": [
+        {
+          "idx": 6,
+          "text": "No: the factors must multiply to 6 and add to 5, so (x - 2)(x - 3)."
+        }
+      ],
+      "claims": {
+        "prior": "x^2 - 5x + 6 factors as (x - 2)(x - 4).",
+        "revised": "x^2 - 5x + 6 factors as (x - 2)(x - 3)."
+      },
+      "propagation": {
+        "question": "How does x^2 - 5x + 6 factor?",
+        "value_prior": "(x - 2)(x - 4)",
+        "value_revised": "(x - 2)(x - 3)",
+        "later_segments": [
+          {
+            "idx": 7,
+            "text": "So the roots are x = 2 and x = 3."
+          }
+        ]
+      }
+    }
+  ]
+}

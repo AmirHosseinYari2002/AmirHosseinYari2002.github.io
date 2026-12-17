@@ -6,8 +6,8 @@ const path = require('path');
 const C = require('../core.js');
 
 const ROOT = path.join(__dirname, '..');
-const demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/items.json'), 'utf8'));
-const key = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/practice_key.json'), 'utf8'));
+const demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/items.json'), 'utf8'));
+const key = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/practice_key.json'), 'utf8'));
 let n = 0;
 function test(name, fn) { fn(); n++; console.log('ok  ' + name); }
 

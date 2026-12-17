@@ -12,10 +12,10 @@ const C = require('../core.js');
 const ROOT = path.join(__dirname, '..');
 const OUT = process.env.E2E_OUT || fs.mkdtempSync(path.join(require('os').tmpdir(), 'taskc-'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.woff2': 'font/woff2' };
-const items = C.validateItems(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/items.json'), 'utf8')));
+const items = C.validateItems(JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/items.json'), 'utf8')));
 const byId = {};
 items.items.forEach(it => { byId[it.item_id] = it; });
-const KEY = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/practice_key.json'), 'utf8'));
+const KEY = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/practice_key.json'), 'utf8'));
 const external = [];
 
 function serve() {
@@ -24,8 +24,8 @@ function serve() {
       const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
       if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { rsp.writeHead(404); rsp.end(); return; }
       rsp.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream' });
-      // local-only mode: never call the real backend from a test
-      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''")); return; }
+      // local-only mode: never call the real backend from a test; always the demo data (data/demo)
+      if (path.basename(p) === 'config.js') { rsp.end(fs.readFileSync(p, 'utf8').replace(/apiUrl:\s*'[^']*'/, "apiUrl: ''").replace(/'data\/(items|practice_key|assignments)\.json'/g, "'data/demo/$1.json'")); return; }
       fs.createReadStream(p).pipe(rsp);
     }).listen(0, () => res(srv));
   });

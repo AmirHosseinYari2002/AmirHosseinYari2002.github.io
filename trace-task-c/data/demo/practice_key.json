@@ -1,0 +1,40 @@
+{
+  "DEMO-D1": {
+    "is_doubt": "yes",
+    "target_segments": [
+      3
+    ],
+    "response_type": "check",
+    "response_segments": [
+      5
+    ],
+    "substantive": "yes",
+    "redundant": "no",
+    "feedback": "Segment 4 questions the root x = 4 stated in segment 3. Segment 5 substitutes x = 4 and reaches a verdict (not 0), so the doubt is answered by a substantive, non-redundant check."
+  },
+  "DEMO-K1": {
+    "justified_reasons": [
+      "voiced_doubt"
+    ],
+    "is_check": "yes",
+    "substantive": "yes",
+    "redundant": "no",
+    "feedback": "Segment 4 voices a doubt about segment 3 before the check starts, so the check is justified. Segment 5 carries out the substitution and concludes. Nothing earlier checked segment 3."
+  },
+  "DEMO-R1": {
+    "is_revision": "yes",
+    "prior_faithful": "yes",
+    "revised_faithful": "yes",
+    "relation": "contradict",
+    "truth_prior": "false",
+    "truth_revised": "true",
+    "question_ok": "yes",
+    "dependent_segments": [
+      7
+    ],
+    "use_value": {
+      "7": "revised"
+    },
+    "feedback": "(x - 2)(x - 4) expands to x^2 - 6x + 8, so the prior claim is false; (x - 2)(x - 3) is correct. Segment 7 reads its roots from the revised factorisation."
+  }
+}
