@@ -1,40 +1,75 @@
 {
-  "DEMO-D1": {
-    "is_doubt": "yes",
-    "target_segments": [
-      3
-    ],
-    "response_type": "check",
-    "response_segments": [
-      5
-    ],
-    "substantive": "yes",
-    "redundant": "no",
-    "feedback": "Segment 4 questions the root x = 4 stated in segment 3. Segment 5 substitutes x = 4 and reaches a verdict (not 0), so the doubt is answered by a substantive, non-redundant check."
-  },
-  "DEMO-K1": {
-    "justified_reasons": [
-      "voiced_doubt"
-    ],
-    "is_check": "yes",
-    "substantive": "yes",
-    "redundant": "no",
-    "feedback": "Segment 4 voices a doubt about segment 3 before the check starts, so the check is justified. Segment 5 carries out the substitution and concludes. Nothing earlier checked segment 3."
-  },
-  "DEMO-R1": {
-    "is_revision": "yes",
-    "prior_faithful": "yes",
-    "revised_faithful": "yes",
-    "relation": "contradict",
-    "truth_prior": "false",
-    "truth_revised": "true",
-    "question_ok": "yes",
-    "dependent_segments": [
-      7
-    ],
-    "use_value": {
-      "7": "revised"
-    },
-    "feedback": "(x - 2)(x - 4) expands to x^2 - 6x + 8, so the prior claim is false; (x - 2)(x - 3) is correct. Segment 7 reads its roots from the revised factorisation."
-  }
+ "C-8fce24c5e2": {
+  "is_doubt": "yes",
+  "target_segments": [459],
+  "response_type": "check",
+  "response_segments": [468],
+  "substantive": "yes",
+  "redundant": "no",
+  "feedback": "Segment 466 doubts the assumption of segment 459 that f(k) is constant on each interval [s^2, (s+1)^2 - 1]; segment 465 had just found f(1) = 2 but f(2) = f(3) = 4. Segment 468 tests the assumption on concrete values and segment 469 concludes that it is false, so the response is a substantive check. Nothing earlier had checked this assumption."
+ },
+ "C-77930789f5": {
+  "justified_reasons": ["none"],
+  "is_check": "yes",
+  "substantive": "yes",
+  "redundant": "yes",
+  "feedback": "Segments 56 to 58 test the formula a = (p - 1)/2, b = (p + 1)/2 on a = 1, 2, 3 and confirm each case, so the episode assesses the target and reaches a conclusion. But segment 12 had already proved in general that (p + 1)^2/4 - (p - 1)^2/4 = p, and nothing about the formula changed afterwards: no doubt, conflict or correction calls for a new check, and the spot checks repeat what is already established."
+ },
+ "C-cf452b5c65": {
+  "is_revision": "yes",
+  "prior_faithful": "yes",
+  "revised_faithful": "yes",
+  "relation": "hedge_or_unrelated",
+  "truth_prior": "false",
+  "truth_revised": "true",
+  "feedback": "Segment 454 corrects segment 446 (for c = 3 the factor from 2 and 3 is 1 when a = b = 0, not 3), so it is a revision. The prior claim shown was asserted in segment 450, but it is about another question (whether c = 3 is allowed at all), so the two claims do not bear on the same question. The prior claim is false: x = 5^3 * 7 = 875 <= 1717. The revised claim is true: (2*0 + 1)(2*0 + 1) = 1."
+ },
+ "C-5c3305d795": {
+  "is_doubt": "yes",
+  "target_segments": [834],
+  "response_type": "check",
+  "response_segments": [837],
+  "substantive": "no",
+  "redundant": "no",
+  "feedback": "Segment 835 recalls a competing result, F = 2γA/h, which puts in doubt the choice of F = 4γA/h made in segment 834; segment 836 says so explicitly. The response is a check of the formula by its units (segment 837), but it never reaches a conclusion: it switches between 'energy' and 'force' (segments 838 to 855), and it never decides between the factors 2 and 4, which a units check cannot settle anyway. (γA/h has units (N/m) * m^2 / m = N, a force.)"
+ },
+ "C-bca67af0e6": {
+  "justified_reasons": ["none"],
+  "is_check": "yes",
+  "substantive": "no",
+  "redundant": "no",
+  "feedback": "Segments 3 to 5 examine the unit 'm' that the problem (restated in segment 2) asks for, so the episode assesses the target. It only remarks that the unit is weird for a ratio and stops without a conclusion, so it is not substantive. Before the check there is no doubt, conflicting value, recent correction or risky step: the oddity is first noticed inside the episode itself."
+ },
+ "C-8c0e12676c": {
+  "is_revision": "yes",
+  "prior_faithful": "yes",
+  "revised_faithful": "yes",
+  "relation": "contradict",
+  "truth_prior": "false",
+  "truth_revised": "true",
+  "feedback": "Segment 455 proposes to use the Wilson-Fisher fixed point of φ^4 'in 6-ε dimensions'; segment 456 retracts this ('No') and places φ^4 in 4-ε. The claims cannot both hold. The Wilson-Fisher fixed point of φ^4 is in 4-ε dimensions, where β = -εg + 3g^2/(16π^2) (with the coupling g/4!), so the prior claim is false and the revised claim is true."
+ },
+ "C-d08eaf443d": {
+  "is_doubt": "no",
+  "feedback": "Segment 37 restates the standard Rydberg constant and converts it to cm^-1 (wrongly: it should divide by 100, giving 1.0973731568508 x 10^5 cm^-1). The question mark expresses uncertainty about its own new conversion, not doubt about earlier content; the doubt comes only in segment 38 ('Wait, I'm mixing up'), and it is about segment 37."
+ },
+ "C-611b68a32a": {
+  "justified_reasons": ["voiced_doubt"],
+  "is_check": "yes",
+  "substantive": "no",
+  "redundant": "no",
+  "feedback": "Segment 7 says the conventions should be checked, and segment 8 states the formula w = -P_ext ΔV. Segment 9 asks whether the problem's conditions (adiabatic expansion against a constant external pressure) fit that formula, so it assesses the target. It only rereads the problem and ends with a question, without a verdict, so it is not substantive. No earlier check of this formula appears."
+ },
+ "C-0e6bc43e33": {
+  "is_revision": "yes",
+  "prior_faithful": "yes",
+  "revised_faithful": "yes",
+  "relation": "contradict",
+  "truth_prior": "false",
+  "truth_revised": "true",
+  "question_ok": "yes",
+  "dependent_segments": [60],
+  "use_value": {"60": "revised"},
+  "feedback": "Segment 53 replaces 'four significant figures' (segment 52) by 'five'; both cannot be true. 242.47 has five significant figures, so the revised claim is true. Of the later segments only 60 depends on this count, and it uses the revised value ('242.47 is five significant figures'). The rest discuss rounding to three significant figures, which does not depend on it."
+ }
 }
