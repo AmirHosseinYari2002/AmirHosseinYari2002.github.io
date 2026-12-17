@@ -331,11 +331,11 @@
         h('h1.h1', 'Read the question and the AI’s reasoning'),
         h('p.lede', 'An AI model answered this question. Below is its full reasoning, which we want to examine. ' +
           'The reasoning and its final answer are not necessarily correct: they may be correct or incorrect. ' +
-          (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this reasoning. Read the question and the reasoning carefully: ' +
+          'Read the question and the reasoning carefully: ' +
           'you need to understand them to judge the items. The question stays visible above each item.'),
         h('div.card.probcard',
           h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
-          h('p.cap', 'AI-generated reasoning' + (traj.length ? ' · ' + traj.length + ' segments' : '')),
+          h('p.cap', 'AI-generated reasoning'),
           traj.length ? h('div.trajbox', traj.map(function (sg) { return h('div.trajseg', h('span.trajn', String(sg.idx)), U.mtext('div.trajt', sg.text)); }))
             : h('p.small.muted', '(The full reasoning is not available.)')),
         h('label.ack', ack, ' I have read the question and the AI’s reasoning, and both are clear to me.'),
