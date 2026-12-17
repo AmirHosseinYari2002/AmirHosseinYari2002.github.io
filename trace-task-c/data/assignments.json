@@ -49,6 +49,13 @@
    "seed": 300752,
    "salt": "f2ee9b1b7a33a3c2",
    "access_code_sha256": "d044f307412988e0f223c89d61432494bf3a51f3f0f86ff84c350afb11666961"
+  },
+  {
+   "annotator_id": "PILOT2",
+   "domain": "math",
+   "seed": 837493,
+   "salt": "2ac0025c53672b8a",
+   "access_code_sha256": "514417c0fc4342e8c58a5bb3d0c7a4bf9fce1620df9bfdf91da72bbc1a345191"
   }
  ],
  "admin_salt": "e2e2b1ac263db838",

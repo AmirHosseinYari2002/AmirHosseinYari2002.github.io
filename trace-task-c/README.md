@@ -8,7 +8,7 @@ answers with timing. Hosted at `https://<your-site>/trace-task-c/`; researcher p
 **This build runs on the real study items** (`items_version` `taskb-gold-41cc6055`, 228 items: 3 practice + 74 scored
 in math, 3 + 70 in physics, 3 + 75 in chemistry), built from the **Task B gold data** (adjudicated gold segments and
 labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-gold-data). Annotators: `M1`, `M2`
-(math), `P1`, `P2` (physics), `C1`, `C2` (chemistry) and `PILOT` (math); their codes are in `private/access_codes.csv`
+(math), `P1`, `P2` (physics), `C1`, `C2` (chemistry) and `PILOT`, `PILOT2` (math, platform checks); their codes are in `private/access_codes.csv`
 (git-ignored, never deployed).
 
 | File | Purpose |
