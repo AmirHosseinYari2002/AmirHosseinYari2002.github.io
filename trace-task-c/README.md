@@ -103,14 +103,20 @@ project folder on Drive, `Reasoning Behavior/`):
 3. exports the outputs to `TaskC/measures/<MODEL>[@<group>].json` (**private**: verdicts; `taskc_export_measures.py`);
 4. builds the items (`build_items.py`): `TaskC/site/items.json` and the private `TaskC/private/key.json`.
 
-Every doubt candidate, check and revision whose anchor is in a study window becomes an item (checks whose target the
-judge could not settle and revisions without a prior or revised claim are listed in the key as excluded). Segments are
-numbered by their position in the whole trace; an item shows the 30 segments before its anchor, more when its target
-or earlier checks lie further back; a doubt item shows the reasoning up to ~800 tokens after it (at least to the
-judge's response). Per domain: one practice item of each type from a different window (block 0), then doubt and check
-items mixed in blocks of 12, then revision items. Problem text from the trace, gold answer from `benchmark.csv`.
-`MAX_PER_TYPE` (notebook) / `--max-per-type doubt=24,check=24,revision=36` (builder) caps the scored items per domain
-and type, sampled evenly over the windows (revisions with a propagation block first), to keep a session within a day.
+Every doubt candidate, check and revision whose anchor is in a study window is a candidate item (checks whose target
+the judge could not settle and revisions without a prior or revised claim are listed in the key as excluded).
+
+**Sample (stratified).** Per domain: one practice item of each type from a different window (block 0), then
+**27 doubt and 27 check items** sampled evenly over the domain's 14 windows, and **every revision** (revisions with a
+propagation block first): 81 doubt + 81 check + all revisions (about 43–81) ≈ 205–245 scored items, about 6 h per
+annotator and about 36 person-hours for six annotators. Doubt and check items are mixed in blocks of 12, revision items
+follow in their own blocks. The items left out of the sample are listed in the private key. The sample is set by
+`MAX_PER_TYPE = "doubt=27,check=27"` in the notebook (`--max-per-type` of `build_items.py`; empty = every item, about
+440–480 items and 60 person-hours) and fixed by `ITEMS_SEED`.
+
+Segments are numbered by their position in the whole trace; an item shows the 30 segments before its anchor, more when
+its target or earlier checks lie further back; a doubt item shows the reasoning up to ~800 tokens after it (at least to
+the judge's response). Problem text from the trace, gold answer from `benchmark.csv`.
 
 Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
 practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real
