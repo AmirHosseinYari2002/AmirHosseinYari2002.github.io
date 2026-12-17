@@ -162,7 +162,7 @@ async function answerKey(p, t) {
   let dl = null;
   await p.waitForSelector('#v-screen:not([hidden])');
   const qs = await p.textContent('#screenHost');
-  assert.ok(qs.includes('Read the question and its answer') && qs.includes('{2, 3}'), 'question screen before the first item');
+  assert.ok(qs.includes('Read the question and the final answer') && qs.includes('may be correct or incorrect') && qs.includes('{2, 3}'), 'question screen before the first item');
   await screenGo(p);
   ok('question screen (question + correct answer, "clear to me" tick required) before the first item of a question');
   for (const id of ['T-D1', 'T-K1', 'T-R1']) {

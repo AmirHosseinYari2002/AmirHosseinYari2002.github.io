@@ -311,7 +311,7 @@
       const withGold = D.items.filter(function (x) { return C.problemId(x) === scr.pid && x.problem.gold_answer; })[0];
       const nItems = SEQ.filter(function (x) { return C.problemId(D.byId[x.item_id]) === scr.pid; }).length;
       const ack = h('input#probAck', { type: 'checkbox', onchange: function () { go.disabled = !ack.checked; } });
-      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the answer that is unclear to you' });
+      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the final answer that is unclear to you' });
       go.disabled = true;
       scr.onGo = function () {
         if (!ack.checked) return;
@@ -323,13 +323,15 @@
       };
       put(host,
         h('p.eyebrow', 'Question ' + (all.indexOf(scr.pid) + 1) + ' of ' + all.length),
-        h('h1.h1', 'Read the question and its answer'),
-        h('p.lede', (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this question. Read it and its correct answer carefully: ' +
+        h('h1.h1', 'Read the question and the final answer'),
+        h('p.lede', 'An AI model answered this question, and we want to analyze its reasoning. ' +
+          (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this question. Read the question and the final answer carefully: ' +
           'you need to understand both to judge the reasoning. The question stays visible above each of these items.'),
         h('div.card.pad.probcard',
           h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
-          h('p.cap', 'Correct answer'), U.mtext('div.gold', withGold ? withGold.problem.gold_answer : '(not given)')),
-        h('label.ack', ack, ' I have read the question and its answer, and both are clear to me.'),
+          h('p.cap', 'Final answer'), U.mtext('div.gold', withGold ? withGold.problem.gold_answer : '(not given)'),
+          h('p.small.muted', 'This final answer is not necessarily correct: it may be correct or incorrect.')),
+        h('label.ack', ack, ' I have read the question and the final answer, and both are clear to me.'),
         h('label.ack-note', note),
         h('div.row', go));
       U.math(host);

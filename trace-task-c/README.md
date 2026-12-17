@@ -53,8 +53,9 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
    It opens once per step for each annotator (recorded in the session state, logged as `guide_shown`). Afterwards the
    **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
    top bar opens a side panel with the current step first, then the introduction and every step.
-   **Question screen**: before the first item of each question (problem), the annotator reads the question and its
-   correct answer and ticks “I have read the question and its answer, and both are clear to me” (Continue stays
+   **Question screen**: before the first item of each question (problem), the annotator reads the question and the final
+   answer (told that an AI model answered the question, and that the final answer may be correct or incorrect) and ticks
+   “I have read the question and the final answer, and both are clear to me” (Continue stays
    disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`, time, seconds on
    the screen, note) is in the export's `problems` list, in the *Events* sheet (`problem_ack`) and in the session state.
    Note: the answer is therefore known before the revision items' steps 1–2 (those steps still do not show it).
