@@ -10,9 +10,6 @@ once, so that you can hand them out.
         --annotator M1:math --annotator M2:math --annotator P1:physics --annotator P2:physics \
         --annotator C1:chemistry --annotator C2:chemistry
 
-    # the demo annotators (fixed codes "demo" and "demo2", admin code "demo-admin")
-    python3 trace-task-c/tools/make_assignments.py \
-        --annotator DEMO1:demo:1:demo --annotator DEMO2:demo:2:demo2 --admin-code demo-admin
 
 Each --annotator is ID:DOMAIN[:SEED[:CODE]]. Without CODE a random 12-character code is made; without SEED a
 random seed. --admin-code sets the admin code (random 20 characters otherwise).
@@ -26,7 +23,7 @@ import os
 import secrets
 
 ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'  # no 0/o, 1/l/i
-DOMAINS = ('math', 'physics', 'chemistry', 'demo')
+DOMAINS = ('math', 'physics', 'chemistry')
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 

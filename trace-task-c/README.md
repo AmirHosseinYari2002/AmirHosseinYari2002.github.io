@@ -5,9 +5,11 @@ Annotators validate the LLM judges behind four reasoning-quality measures of the
 They read short excerpts of segmented traces, answer a fixed, staged sequence of questions, and the site exports their
 answers with timing. Hosted at `https://<your-site>/trace-task-c/`; researcher page at `…/trace-task-c/admin.html`.
 
-**This build runs on the demo data** (the paper's running example, x² − 5x + 6 = 0). The site is entirely data-driven:
-replacing `data/items.json` is the only step needed to run the real study. The real items come from the **Task B gold
-data** (adjudicated gold segments and labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-gold-data).
+**This build runs on the real study items** (`items_version` `taskb-gold-41cc6055`, 228 items: 3 practice + 74 scored
+in math, 3 + 70 in physics, 3 + 75 in chemistry), built from the **Task B gold data** (adjudicated gold segments and
+labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-gold-data). Annotators: `M1`, `M2`
+(math), `P1`, `P2` (physics), `C1`, `C2` (chemistry) and `PILOT` (math); their codes are in `private/access_codes.csv`
+(git-ignored, never deployed).
 
 | File | Purpose |
 |---|---|
@@ -16,8 +18,7 @@ data** (adjudicated gold segments and labels): see [Real items from the Task B g
 | `core.js` | Shared logic (validation, item order, stage rules, export, adjudication); also runs in Node |
 | `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
 | `config.js` | Backend URL, contact e-mail, data file paths |
-| `data/items.json` | The items (now: the demo items) |
-| `data/demo/` | Demo items, practice key and assignments: the tests always use these |
+| `data/items.json` | The study items (real Task B gold data) |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
 | `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
@@ -29,18 +30,19 @@ data** (adjudicated gold segments and labels): see [Real items from the Task B g
 | `tools/taskC_measures.ipynb` | Colab: runs the four measures on the Task B gold data and builds `items.json` |
 | `tools/taskb_gold_run.py`, `tools/taskc_export_measures.py`, `tools/build_items.py` | The notebook's steps (embedded in it) |
 | `tools/taskc_anatomy.py` | The package's command line, with independent judge requests sent in parallel (same requests and records) |
-| `tests/` | `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
+| `tests/` | `fixtures/` (small test-only items, practice key and assignments), `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
 
-## Demo
+## Test mode and saved data
 
-* Annotators: `DEMO1` (code `demo`) and `DEMO2` (code `demo2`), domain `demo`. Admin code: `demo-admin`.
-* The three demo items are practice items. `index.html?scored=1` treats them as **one scored block** (test mode), so that
-  the break screen, the export and the adjudication can be tried; test-mode answers are stored apart from the study
-  (session `scored-test`, export `DEMO1.scored-test.json`) and the admin page has a *Test mode* switch.
-* With `apiUrl` empty in `config.js` the site runs in **local-only mode**: answers stay in the browser, the finish
-  screen downloads the export, and the admin page works from export files (*Load export files…*).
-
-**Replace the demo codes before the study** (they are public in this README).
+* `index.html?scored=1` is a **test mode** for the researcher: the practice items are answered without feedback as one
+  scored block, followed by the study blocks. Test-mode answers are stored apart from the study (session `scored-test`,
+  export `<ID>.scored-test.json`), and the admin page has a *Test mode* switch to view them. Use the `PILOT` code.
+* Every answer is saved to the Google Sheet behind the backend (sheets *Sessions*, *Responses*, *Events*, *Exports*,
+  *Adjudications*). With a Drive folder set on the admin page, every block-end and final export is also written to
+  `<folder>/annotations/<ID>.json` and *Save gold to Drive* writes `<folder>/gold/<domain>.json`: these JSON files are
+  the input for the analyses.
+* With `apiUrl` empty in `config.js` the site runs in **local-only mode** (answers stay in the browser and are
+  downloaded by hand); the study uses the backend.
 
 ## What the annotator sees
 
@@ -51,6 +53,11 @@ data** (adjudicated gold segments and labels): see [Real items from the Task B g
    It opens once per step for each annotator (recorded in the session state, logged as `guide_shown`). Afterwards the
    **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
    top bar opens a side panel with the current step first, then the introduction and every step.
+   **Question screen**: before the first item of each question (problem), the annotator reads the question and its
+   correct answer and ticks “I have read the question and its answer, and both are clear to me” (Continue stays
+   disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`, time, seconds on
+   the screen, note) is in the export's `problems` list, in the *Events* sheet (`problem_ack`) and in the session state.
+   Note: the answer is therefore known before the revision items' steps 1–2 (those steps still do not show it).
 3. **Practice**: the domain's practice items in the order doubt, check, revision. After each, the annotator's answers
    are shown next to the practice key with the feedback text. Practice answers are stored with `practice: true`.
 4. **Scored items**, block by block: blocks with doubt/check items first, then revision-only blocks, each group in
@@ -219,16 +226,17 @@ node trace-task-c/tests/e2e.js           # acceptance checklist in headless Chro
 python3 trace-task-c/tests/build_items_test.py   # items from a synthetic measures file
 ```
 
-The tests use `data/demo/` (the e2e server points `config.js` there), so they pass whatever `data/items.json` holds.
+The tests use `tests/fixtures/` (three small items in domain `math`; annotators `T1`/`T2`, codes `test1`/`test2`, admin
+`test-admin`; the e2e server points `config.js` there and never calls the backend), so they pass whatever `data/items.json` holds.
 
-`e2e.js` runs DEMO1 through the practice (staged reveal, feedback = practice key, export valid), DEMO2 in test mode
+`e2e.js` runs T1 through the practice (staged reveal, feedback = practice key, export valid), T2 in test mode
 (reload mid-item resumes locked, “no” ends items with nulls), both annotators' exports through the blind adjudication
 to a gold file with correct sources, and checks that no data file names a model or carries a verdict and that no
 request leaves the site.
 
 ## Open points (Section 14 of the specification)
 
-None blocks the demo; the site only displays what `items.json` contains. Still to settle before the real items: how
+The site only displays what `items.json` contains. Points that were open before the real items: how
 doubts are detected and how far after a doubt the response is searched (length of `context_after`); whether
 `earlier_checks` lists every earlier check of the target (it must not be filled only when the judge said “redundant”);
 scoring of non-contradicting claim pairs in C; the definition of a risky step (offered as `risky_step`); and a timing

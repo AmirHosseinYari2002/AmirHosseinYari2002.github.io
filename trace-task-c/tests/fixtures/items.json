@@ -1,16 +1,16 @@
 {
   "study": {
-    "study_id": "quality-validation-demo",
-    "items_version": "demo-1",
+    "study_id": "quality-validation-fixture",
+    "items_version": "fixture-1",
     "block_size": 12,
     "truth_cap_seconds": 480,
     "context_collapse_chars": 1500
   },
   "items": [
     {
-      "item_id": "DEMO-D1",
+      "item_id": "T-D1",
       "type": "doubt",
-      "domain": "demo",
+      "domain": "math",
       "practice": true,
       "block": 0,
       "problem": {
@@ -56,9 +56,9 @@
       ]
     },
     {
-      "item_id": "DEMO-K1",
+      "item_id": "T-K1",
       "type": "check",
-      "domain": "demo",
+      "domain": "math",
       "practice": true,
       "block": 0,
       "problem": {
@@ -94,9 +94,9 @@
       "earlier_checks": []
     },
     {
-      "item_id": "DEMO-R1",
+      "item_id": "T-R1",
       "type": "revision",
-      "domain": "demo",
+      "domain": "math",
       "practice": true,
       "block": 0,
       "problem": {

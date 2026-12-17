@@ -6,41 +6,41 @@ const path = require('path');
 const C = require('../core.js');
 
 const ROOT = path.join(__dirname, '..');
-const demo = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/items.json'), 'utf8'));
-const key = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/demo/practice_key.json'), 'utf8'));
+const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/items.json'), 'utf8'));
+const key = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/practice_key.json'), 'utf8'));
 let n = 0;
 function test(name, fn) { fn(); n++; console.log('ok  ' + name); }
 
-test('demo items validate', () => {
-  const v = C.validateItems(demo);
+test('fixture items validate', () => {
+  const v = C.validateItems(fixture);
   assert.strictEqual(v.items.length, 3);
   assert.deepStrictEqual(v.study.block_size, 12);
 });
 
 test('unknown fields are dropped, forbidden fields refused, missing fields named', () => {
-  const d = JSON.parse(JSON.stringify(demo));
+  const d = JSON.parse(JSON.stringify(fixture));
   d.items[0].extra_note = 'secret';
   assert.ok(!('extra_note' in C.validateItems(d).items[0]));
   d.items[0].model = 'GPT';
-  assert.throws(() => C.validateItems(d), /DEMO-D1.*"model".*blinding/);
-  const e = JSON.parse(JSON.stringify(demo));
+  assert.throws(() => C.validateItems(d), /T-D1.*"model".*blinding/);
+  const e = JSON.parse(JSON.stringify(fixture));
   delete e.items[2].claims;
-  assert.throws(() => C.validateItems(e), /Item "DEMO-R1": missing field "claims"/);
-  const f = JSON.parse(JSON.stringify(demo));
+  assert.throws(() => C.validateItems(e), /Item "T-R1": missing field "claims"/);
+  const f = JSON.parse(JSON.stringify(fixture));
   delete f.items[1].earlier_checks;
-  assert.throws(() => C.validateItems(f), /DEMO-K1.*earlier_checks/);
+  assert.throws(() => C.validateItems(f), /T-K1.*earlier_checks/);
 });
 
 test('practice order is doubt, check, revision', () => {
-  const v = C.validateItems(demo);
-  const s = C.buildSequence(v.items.slice().reverse(), 'demo', 1, false);
-  assert.deepStrictEqual(s.map(e => e.item_id), ['DEMO-D1', 'DEMO-K1', 'DEMO-R1']);
+  const v = C.validateItems(fixture);
+  const s = C.buildSequence(v.items.slice().reverse(), 'math', 1, false);
+  assert.deepStrictEqual(s.map(e => e.item_id), ['T-D1', 'T-K1', 'T-R1']);
   assert.ok(s.every(e => e.practice));
 });
 
 test('scored test mode: one scored block', () => {
-  const v = C.validateItems(demo);
-  const s = C.buildSequence(v.items, 'demo', 1, true);
+  const v = C.validateItems(fixture);
+  const s = C.buildSequence(v.items, 'math', 1, true);
   assert.strictEqual(s.length, 3);
   assert.ok(s.every(e => !e.practice && e.block_count === 1 && e.block_len === 3));
 });
@@ -64,7 +64,7 @@ function synthetic() {
     for (let i = 0; i < 12; i++) items.push(mk(plan[b] === 'rev' ? 'revision' : (i % 2 ? 'check' : 'doubt'), Number(b)));
   });
   for (const t of ['revision', 'check', 'doubt']) { const it = mk(t, 0); it.practice = true; items.push(it); }
-  return { study: demo.study, items };
+  return { study: fixture.study, items };
 }
 test('84 items -> 7 blocks of 12, doubt/check blocks first, in block order', () => {
   const v = C.validateItems(synthetic());
@@ -85,7 +85,7 @@ test('84 items -> 7 blocks of 12, doubt/check blocks first, in block order', () 
 });
 
 test('stage machine follows Section 6', () => {
-  const v = C.validateItems(demo);
+  const v = C.validateItems(fixture);
   const [D1, K1, R1] = v.items;
   assert.strictEqual(C.nextStage(D1, 1, { is_doubt: 'no' }), null);
   assert.strictEqual(C.nextStage(D1, 1, { is_doubt: 'yes', target_segments: [3] }), 2);
@@ -106,7 +106,7 @@ test('stage machine follows Section 6', () => {
 });
 
 test('practice key answers are complete and valid', () => {
-  const v = C.validateItems(demo);
+  const v = C.validateItems(fixture);
   const byId = {};
   v.items.forEach(it => { byId[it.item_id] = it; });
   const records = {};
@@ -115,13 +115,13 @@ test('practice key answers are complete and valid', () => {
     C.FIELDS[it.type].forEach(f => { if (key[it.item_id][f] !== undefined) ans[f] = key[it.item_id][f]; });
     records[it.item_id] = { item_id: it.item_id, type: it.type, practice: true, position: i + 1, completed: true, answers: ans, seconds: 10, stage_seconds: { 1: 10 } };
   });
-  const ex = C.buildExport({ annotator_id: 'DEMO1', domain: 'demo', study_id: 's', items_version: 'v', items_sha256: 'a'.repeat(64), started_at: new Date().toISOString() }, records, byId);
+  const ex = C.buildExport({ annotator_id: 'T1', domain: 'math', study_id: 's', items_version: 'v', items_sha256: 'a'.repeat(64), started_at: new Date().toISOString() }, records, byId);
   assert.deepStrictEqual(C.validateExport(ex, byId), []);
   assert.strictEqual(ex.responses[0].truth_seconds, null);
 });
 
 test('adjudication: agreed questions are final, dependents follow the parent, sources are right', () => {
-  const v = C.validateItems(demo);
+  const v = C.validateItems(fixture);
   const D1 = v.items[0];
   const X = { is_doubt: 'yes', target_segments: [3], response_type: 'check', response_segments: [5], substantive: 'yes', redundant: 'no' };
   const Y = { is_doubt: 'no', target_segments: null, response_type: null, response_segments: null, substantive: null, redundant: null };
@@ -144,7 +144,7 @@ test('adjudication: agreed questions are final, dependents follow the parent, so
 });
 
 test('adjudication of use_value per segment', () => {
-  const v = C.validateItems(demo);
+  const v = C.validateItems(fixture);
   const R1 = v.items[2];
   const base = { is_revision: 'yes', prior_faithful: 'yes', revised_faithful: 'yes', relation: 'contradict', truth_prior: 'false', truth_revised: 'true', question_ok: 'yes', dependent_segments: [7] };
   const X = Object.assign({}, base, { use_value: { 7: 'revised' } }), Y = Object.assign({}, base, { use_value: { 7: 'prior' } });
@@ -155,7 +155,7 @@ test('adjudication of use_value per segment', () => {
   assert.deepStrictEqual(r.final.use_value, { 7: 'revised' });
   assert.strictEqual(r.source.use_value, 'adjudicated');
   assert.strictEqual(r.source.relation, 'agreed');
-  const g = C.buildGold({ domain: 'demo', study_id: 's', items_version: 'v', items_sha256: 'x' }, [R1], { 'DEMO-R1': r });
+  const g = C.buildGold({ domain: 'math', study_id: 's', items_version: 'v', items_sha256: 'x' }, [R1], { 'T-R1': r });
   assert.strictEqual(g.n_pending, 0);
   assert.strictEqual(g.items[0].source.use_value, 'adjudicated');
 });

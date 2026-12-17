@@ -120,7 +120,7 @@
     if (!S) {
       S = { v: 1, annotator_id: a.annotator_id, domain: a.domain, session: SESSION, started_at: now(), updated_at: now(),
         pos: 0, cur: null, paused: null, reopening: null, seen: {}, instructions_done: false, feedback_for: null,
-        finished_at: null, exports: {}, responses: {} };
+        finished_at: null, exports: {}, problems: {}, responses: {} };
       dirty._state = 1;
       pendingEvents.push({ ts: now(), type: 'start', item_id: '' });
     }
@@ -194,7 +194,8 @@
 
   function buildExportNow() {
     return C.buildExport({ annotator_id: ME.annotator_id, domain: ME.domain, study_id: D.study.study_id, items_version: D.study.items_version,
-      items_sha256: D.sha256, platform_version: C.PLATFORM_VERSION, started_at: S.started_at, exported_at: now() }, S.responses, D.byId);
+      items_sha256: D.sha256, platform_version: C.PLATFORM_VERSION, started_at: S.started_at, exported_at: now(),
+      problems: Object.keys(S.problems || {}).map(function (k) { return S.problems[k]; }) }, S.responses, D.byId);
   }
   function exportName() { return ME.annotator_id + (SESSION === 'scored-test' ? '.scored-test' : '') + '.json'; }
   function downloadMine() { U.download(exportName(), buildExportNow()); }
@@ -224,6 +225,7 @@
   /* =========================================================== routing */
   function show(v) {
     view = v;
+    if (v !== 'screen' && $('screenHost')) $('screenHost').innerHTML = '';
     document.body.dataset.view = v;
     document.querySelectorAll('main > .view').forEach(function (s) { s.hidden = s.id !== 'v-' + v; });
     if (v !== 'item') $('itembar').hidden = true;
@@ -251,6 +253,9 @@
     if (!e.practice && hasPractice && (!prev || prev.practice) && !S.seen['scored-intro']) return { kind: 'scored-intro', key: 'scored-intro' };
     if (!e.practice && e.type === 'revision' && !S.seen['revision-intro'] &&
       SEQ.slice(0, i).some(function (x) { return !x.practice && x.type !== 'revision'; })) return { kind: 'revision-intro', key: 'revision-intro' };
+    // the first item of every question: read the question and its answer, and confirm that both are clear
+    const pid = C.problemId(D.byId[e.item_id]);
+    if (!(S.problems = S.problems || {})[pid]) return { kind: 'problem', key: 'problem-' + pid, pid: pid, it: D.byId[e.item_id] };
     return null;
   }
   function openItem(e) {
@@ -282,7 +287,7 @@
     show('screen');
     const host = $('screenHost');
     host.innerHTML = '';
-    const go = h('button.btn.primary#screenGo', { type: 'button', onclick: function () { S.seen[scr.key] = true; persist([]); route(); } }, 'Continue', arrow());
+    const go = h('button.btn.primary#screenGo', { type: 'button', onclick: function () { if (scr.onGo) return scr.onGo(); S.seen[scr.key] = true; persist([]); route(); } }, 'Continue', arrow());
     const done = scoredDone(), total = SEQ.filter(function (x) { return !x.practice; }).length;
     if (scr.kind === 'break') {
       put(host, 
@@ -300,6 +305,34 @@
           'Answer each step from what you can see at that moment; earlier steps are locked once you move on.'),
         stats([['Scored items', total], ['Blocks', (SEQ.filter(function (x) { return !x.practice; })[0] || {}).block_count || 0]]),
         h('div.row', go));
+    } else if (scr.kind === 'problem') {
+      const all = [], shownAt = Date.now();
+      SEQ.forEach(function (x) { const q = C.problemId(D.byId[x.item_id]); if (all.indexOf(q) < 0) all.push(q); });
+      const withGold = D.items.filter(function (x) { return C.problemId(x) === scr.pid && x.problem.gold_answer; })[0];
+      const nItems = SEQ.filter(function (x) { return C.problemId(D.byId[x.item_id]) === scr.pid; }).length;
+      const ack = h('input#probAck', { type: 'checkbox', onchange: function () { go.disabled = !ack.checked; } });
+      const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the answer that is unclear to you' });
+      go.disabled = true;
+      scr.onGo = function () {
+        if (!ack.checked) return;
+        const rec = { problem_id: scr.pid, acknowledged_at: now(), seconds: Math.round((Date.now() - shownAt) / 1000), note: note.value.trim(),
+          first_item_id: scr.it.item_id, n_items: nItems };
+        S.problems[scr.pid] = rec;
+        logEvent('problem_ack', scr.it.item_id, rec);
+        persist([]); route();
+      };
+      put(host,
+        h('p.eyebrow', 'Question ' + (all.indexOf(scr.pid) + 1) + ' of ' + all.length),
+        h('h1.h1', 'Read the question and its answer'),
+        h('p.lede', (nItems === 1 ? 'One of your items is' : nItems + ' of your items are') + ' about this question. Read it and its correct answer carefully: ' +
+          'you need to understand both to judge the reasoning. The question stays visible above each of these items.'),
+        h('div.card.pad.probcard',
+          h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
+          h('p.cap', 'Correct answer'), U.mtext('div.gold', withGold ? withGold.problem.gold_answer : '(not given)')),
+        h('label.ack', ack, ' I have read the question and its answer, and both are clear to me.'),
+        h('label.ack-note', note),
+        h('div.row', go));
+      U.math(host);
     } else if (scr.kind === 'revision-intro') {
       const Q = D.Q.revision;
       put(host, 
