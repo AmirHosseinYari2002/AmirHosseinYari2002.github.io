@@ -2,7 +2,7 @@
  "items_version": "fixture-1",
  "trajectories": {
   "Qd27a25623704": {
-   "segments": [
+   "parts": [
     {
      "idx": 1,
      "text": "Hmm, let me think."
@@ -32,10 +32,14 @@
      "text": "So the roots are x = 2 and x = 3."
     },
     {
-     "idx": 8,
-     "text": "Guessing factors is error-prone; let me use the quadratic formula instead."
+     "gap": [
+      8,
+      8
+     ]
     }
-   ]
+   ],
+   "final_answer": "x=2 \\text{ or } x=3",
+   "total_segments": 8
   }
  }
 }
