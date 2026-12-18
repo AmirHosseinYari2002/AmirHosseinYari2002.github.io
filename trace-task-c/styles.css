@@ -216,9 +216,10 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--sage); outl
 .gold { font-family: var(--serif); font-size: 18px; color: var(--ink); }
 .probcard { margin: 18px 0; max-width: 860px; padding: 18px 22px; }
 .probcard .probtext { font-size: 16px; line-height: 1.6; margin-bottom: 18px; }
-.trajbox { max-height: 62vh; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; padding: 6px 0; }
+.trajbox { margin-bottom: 18px; max-height: 62vh; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; padding: 6px 0; }
 .trajseg { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 5px 14px 5px 0; line-height: 1.55; }
 .trajseg:nth-child(odd) { background: rgba(0,0,0,.018); }
+.trajgap { padding: 8px 14px; text-align: center; font-size: 12.5px; font-style: italic; color: var(--muted); background: rgba(0,0,0,.04); }
 .trajn { text-align: right; font-size: 11.5px; color: var(--muted); padding-top: 3px; font-variant-numeric: tabular-nums; }
 .trajt { overflow-wrap: anywhere; }
 .trajt p { margin: 0 0 4px; }

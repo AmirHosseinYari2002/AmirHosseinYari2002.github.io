@@ -19,7 +19,7 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
 | `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
 | `config.js` | Backend URL, contact e-mail, data file paths |
 | `data/items.json` | The study items (real Task B gold data) |
-| `data/trajectories.json` | The full AI reasoning of each question, shown on the question screen (`tools/build_trajectories.py`) |
+| `data/trajectories.json` | The AI reasoning of each question (the stretch the items use) and its final answer, shown on the question screen (`tools/build_trajectories.py`) |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
 | `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
@@ -55,7 +55,7 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
    **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
    top bar opens a side panel with the current step first, then the introduction and every step.
    **Question screen**: before the first item of each question (problem), the annotator reads the question and the
-   AI model's **full reasoning** (`data/trajectories.json`, one trajectory per question), told that it is AI-generated,
+   part of the AI model's reasoning that the items use, with gap markers for the rest, and its final answer (`data/trajectories.json`, one per question), told that it is AI-generated,
    that we want to examine it, and that it and its final answer may be correct or incorrect. No reference answer is
    shown anywhere. The annotator ticks “I have read the question and the AI’s reasoning, and both are clear to me”
    (Continue stays disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`,

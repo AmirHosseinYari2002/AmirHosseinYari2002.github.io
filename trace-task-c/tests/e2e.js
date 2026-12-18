@@ -163,9 +163,10 @@ async function answerKey(p, t) {
   await p.waitForSelector('#v-screen:not([hidden])');
   const qs = await p.textContent('#screenHost');
   assert.ok(qs.includes('Read the question and the AI’s reasoning') && qs.includes('may be correct or incorrect') && !qs.includes('{2, 3}'), 'question screen before the first item');
-  assert.ok(await p.locator('#screenHost .trajseg').count() >= 8 && qs.includes('16 - 20 + 6'), 'full reasoning not on the question screen');
+  assert.ok(await p.locator('#screenHost .trajseg').count() === 7 && qs.includes('16 - 20 + 6'), 'reasoning not on the question screen');
+  assert.ok(qs.includes('Later reasoning not shown (segments 8–8)') && await p.locator('#screenHost .gold .katex').count() === 1, 'gap marker or final answer missing');
   await screenGo(p);
-  ok('question screen (question + full AI reasoning, no answer, "clear to me" tick required) before the first item of a question');
+  ok('question screen (question + the AI reasoning the items use, gaps marked, its final answer, "clear to me" tick required) before the first item of a question');
   for (const id of ['T-D1', 'T-K1', 'T-R1']) {
     while (await p.locator('#v-screen:not([hidden])').count()) await screenGo(p);
     await p.waitForSelector('#v-item:not([hidden])');
