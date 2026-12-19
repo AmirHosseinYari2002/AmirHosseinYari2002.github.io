@@ -215,6 +215,16 @@ current (gold) `traces.js` from the site. Runs are checkpointed to Drive every 3
 Outputs: `judge_study/gold_segments/`, `judge_study/labels/<judge>/<MODEL>/` (`export.json`, `run.tar.gz`,
 `imported_check.json`), `judge_study/costs.csv`, `judges/<judge>.json` (format `trace-task-b-judge/v3`).
 
+**GPT judges through OpenRouter.** The package's OpenAI judge (Responses API, strict JSON schema) only calls
+`api.openai.com`. A cell in section 2 makes four small, idempotent edits to the installed package (accept OpenRouter
+slugs such as `openai/gpt-6.2-sol`; an optional endpoint and extra request fields from `ANATOMY_OPENAI_RESPONSES_URL` /
+`ANATOMY_OPENAI_EXTRA_BODY`). `run_judge` sets those two variables only for a judge with `"transport": "openrouter"`,
+which sends the same request to `https://openrouter.ai/api/v1/responses`, pinned to OpenAI's own endpoint
+(`provider.order = ["openai"]`, no fallbacks, `require_parameters`). Prompt, schema, protocol and validation are
+unchanged; Gemini and Claude judges are unaffected. Needs the Colab secret `OPENROUTER_API_KEY`. The judge file records
+the transport. Judge `gpt-6.2-sol`: reasoning effort low, no temperature, USD 2 / 10 per 1M tokens (cached input is
+not deducted, so the notebook's cost is an upper bound).
+
 **The 6 windows appended on 2026-12-15.** Gemini 3.8 Flash segmented them in Task A runs of their own
 (`TaskA/judge_study/g3.8-flash/append-2026-12-15/<MODEL>/`, or `.../S1/<MODEL>/` before Task A's cell 6c). The notebook
 labels them with the same command from those runs (`gold_segments/append-2026-12-15/<MODEL>.json`,
