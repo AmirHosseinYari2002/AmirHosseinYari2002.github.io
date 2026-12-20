@@ -334,7 +334,7 @@
           'Read the question and the reasoning carefully: ' +
           'you need to understand them to judge the items. The question stays visible above each item.'),
         h('div.card.probcard',
-          h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
+          h('p.cap', 'Question'), U.mtext('div.probtext', qtext(scr.it.problem.text)),
           h('p.cap', 'AI-generated reasoning'),
           parts.length ? h('div.trajbox', parts.map(function (x, k) {
             if (x.gap) return h('div.trajgap', '… ' + (k === 0 ? 'Earlier' : 'Later') + ' reasoning not shown (segments ' + x.gap[0] + '–' + x.gap[1] + ') …');
@@ -364,6 +364,8 @@
     window.scrollTo(0, 0);
     go.focus();
   }
+  // LaTeX-style quotes in question texts (``passed'') shown as typographic quotes
+  function qtext(s) { return String(s).replace(/``([\s\S]*?)''/g, '\u201c$1\u201d'); }
   function stats(rows) {
     return h('div.statrow', rows.map(function (r) { return h('div.stat', h('b', String(r[1])), h('span', r[0])); }));
   }
@@ -460,7 +462,7 @@
     // problem
     const pb = $('problemText');
     pb.innerHTML = '';
-    pb.appendChild(U.mtext('div', it.problem.text));
+    pb.appendChild(U.mtext('div', qtext(it.problem.text)));
     // trace and questions
     const tr = $('trace');
     tr.innerHTML = '';
