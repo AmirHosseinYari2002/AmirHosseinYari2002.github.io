@@ -1023,8 +1023,16 @@ def load_gold(a, data, items):
         g = json.loads(a.provisional_gold.read_text(encoding="utf-8"))
         if g["items_version"] != data["study"]["items_version"] or set(g["items"]) != set(items):
             raise SystemExit(f"{a.provisional_gold.name}: other items than {a.items}")
+        ready = None
+        if g.get("codebook") == "pipeline":                       # answered with the judges' own definitions and questions
+            def used(r, labels):
+                x = r["answers"]
+                if r["type"] == "revision" and x["is_revision"] != "yes":
+                    return {}
+                return labels if x.get("question_ok") == "yes" else {k: v for k, v in labels.items() if k not in ("later_use", "depends")}
+            ready = [{i: used(r, f(r)) for i, r in g["items"].items()} for f in (pipeline_judge_labels, judge_labels)]
         return ({i: r["answers"] for i, r in g["items"].items()}, sorted({it["domain"] for it in items.values()}),
-                f"PROVISIONAL: {g['judge']}, written by an AI assistant, not by humans")
+                f"PROVISIONAL: {g['judge']}, written by an AI assistant, not by humans", ready)
     answers, domains = {}, []
     for f in sorted(a.gold.glob("*.json")) if a.gold.exists() else []:
         g = json.loads(f.read_text(encoding="utf-8"))
@@ -1034,7 +1042,7 @@ def load_gold(a, data, items):
             raise SystemExit(f"{f.name}: other items, or not fully adjudicated")
         domains.append(g["domain"])
         answers.update({r["item_id"]: r["answers"] for r in g["items"] if r["item_id"] in items})
-    return answers, domains, "adjudicated human gold"
+    return answers, domains, "adjudicated human gold", None
 
 
 def evaluate(gold, labels, one, two, items, domains, window, weights):
@@ -1109,7 +1117,7 @@ def cmd_score(a):
         raise SystemExit(f"the judges answered other inputs than {a.inputs}")
     frozen = {i: r for b in bundles for i, r in b["items"].items()}
     window = {i: r["window"] for i, r in frozen.items()}
-    answers, domains, source = load_gold(a, data, items)
+    answers, domains, source, ready = load_gold(a, data, items)
     a.output.mkdir(parents=True, exist_ok=True)
     order, names = sorted(set(window.values())), sorted(judges)
     rng = np.random.default_rng(a.seed)
@@ -1159,10 +1167,10 @@ def cmd_score(a):
         notes = Counter()
         through = lambda x, n=None: {i: pipeline_human_labels(items[i], frozen[i], y, later.get(i), n) for i, y in x.items()}  # noqa: E731
         asked = lambda x: {i: human_labels(items[i]["type"], y, later.get(i)) for i, y in x.items()}  # noqa: E731
-        main_ = evaluate(through(answers, notes), {n: {i: pipeline_judge_labels(r) for i, r in j["items"].items()}
+        main_ = evaluate(ready[0] if ready else through(answers, notes), {n: {i: pipeline_judge_labels(r) for i, r in j["items"].items()}
                                                    for n, j in judges.items()}, through(first), through(second), items, domains,
                          window, weights)
-        raw = evaluate(asked(answers), {n: {i: judge_labels(r) for i, r in j["items"].items()} for n, j in judges.items()},
+        raw = evaluate(ready[1] if ready else asked(answers), {n: {i: judge_labels(r) for i, r in j["items"].items()} for n, j in judges.items()},
                        asked(first), asked(second), items, domains, window, weights)
         revisions = [x for i, x in answers.items() if items[i]["type"] == "revision"]
         slots = [x for i, x in answers.items() if i in later and x.get("is_revision") == "yes"]

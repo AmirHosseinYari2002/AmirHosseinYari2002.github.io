@@ -9,11 +9,11 @@
   "feedback": "Segment 466 doubts the assumption of segment 459 that f(k) is constant on each interval [s^2, (s+1)^2 - 1]; segment 465 had just found f(1) = 2 but f(2) = f(3) = 4. Segment 468 tests the assumption on concrete values and segment 469 concludes that it is false, so the response is a substantive check. Nothing earlier had checked this assumption."
  },
  "C-77930789f5": {
-  "justified_reasons": ["none"],
+  "justified_reasons": ["risky_step"],
   "is_check": "yes",
   "substantive": "yes",
   "redundant": "yes",
-  "feedback": "Segments 56 to 58 test the formula a = (p - 1)/2, b = (p + 1)/2 on a = 1, 2, 3 and confirm each case, so the episode assesses the target and reaches a conclusion. But segment 12 had already proved in general that (p + 1)^2/4 - (p - 1)^2/4 = p, and nothing about the formula changed afterwards: no doubt, conflict or correction calls for a new check, and the spot checks repeat what is already established."
+  "feedback": "Segments 56 to 58 test the formula a = (p - 1)/2, b = (p + 1)/2 on a = 1, 2, 3 and confirm each case, so the episode assesses the target and reaches a conclusion. But segment 12 had already proved in general that (p + 1)^2/4 - (p - 1)^2/4 = p, and nothing about the formula changed afterwards, so the spot checks repeat what is already established. There is a reason to check: the reasoning builds on this formula (segments 13 and 16 reduce the whole count to it), so it is an important result."
  },
  "C-cf452b5c65": {
   "is_revision": "yes",

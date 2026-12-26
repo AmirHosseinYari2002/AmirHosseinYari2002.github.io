@@ -67,8 +67,8 @@
           "this content was just corrected"
         ],
         "risky_step": [
-          "risky step",
-          "the step is error-prone, e.g. a long calculation or an unverified assumption"
+          "risky step or important result",
+          "the text flags the step as error-prone or postponed checking it, or it is a candidate final answer or will be built on next"
         ],
         "none": [
           "none",
@@ -125,8 +125,8 @@
       "text": "Is this the question on which the two claims differ?"
     },
     "dependent_segments": {
-      "text": "Tick every later segment whose content depends on the answer to this question.",
-      "none": "None depend on it"
+      "text": "Tick every later segment that states an answer to this question, computes with it, or states a result derived from it.",
+      "none": "None of them does"
     },
     "use_value": {
       "text": "Which value does this segment use?",

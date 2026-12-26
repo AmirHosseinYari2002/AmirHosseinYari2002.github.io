@@ -159,7 +159,11 @@ assignments (below).
   a second human (margin 0.10); *tentative* = one of the two; otherwise *not supported*. Do not change it after seeing results.
 - **Full-run check:** `verify-full-run` reads a finished run and compares judge, settings, prompts and answer schemas with
   the validated ones. The validation holds for the full run only when it says `identical: true`.
-- **Dry run:** `--provisional-gold <file>` scores against an AI-written reference and marks every output as such. It tests the
+- **Same definitions for people and judges.** The guidance and question wording follow the codebook part of the judge prompts
+  (a reason to check, a substantive check, a use of the revised question, a doubt settled by its own check). Change one only
+  together with the other.
+- **Dry run:** `--provisional-gold <file>` scores against an AI-written reference and marks every output as such. A file with
+  `"codebook": "pipeline"` was answered with the judges' own definitions; its labels are used as they are. It tests the
   analysis. It is not human agreement and must not be reported as such.
 - **Limit:** the items come from the reference judge's own extraction, which may favour it. Report this with the results.
 
@@ -269,5 +273,5 @@ request leaves the site.
 The site only displays what `items.json` contains. Points that were open before the real items: how
 doubts are detected and how far after a doubt the response is searched (length of `context_after`); whether
 `earlier_checks` lists every earlier check of the target (it must not be filled only when the judge said “redundant”);
-scoring of non-contradicting claim pairs in C; the definition of a risky step (offered as `risky_step`); and a timing
+scoring of non-contradicting claim pairs in C; the definition of a risky step (offered as `risky_step`; it also covers postponed checks and important results); and a timing
 pilot (about ten items per type; the admin page's medians per type show it).
