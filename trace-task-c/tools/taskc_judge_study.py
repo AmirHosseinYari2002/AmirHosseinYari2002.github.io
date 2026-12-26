@@ -22,7 +22,8 @@ Subcommands
   check   one tiny request per kind of question: does this judge work? (a few cents)
   run     one judge on all items; every answer is appended to answers.jsonl; run again to continue
   export  answers.jsonl -> judges/<judge>.json (one record per item, in the annotators' answer fields)  (no API)
-  score   judges/*.json against the human gold (gold/<domain>.json)                                    (no API)
+  score   judges/*.json against the human gold (gold/<domain>.json): which judge, and can it be trusted  (no API)
+  verify-full-run   does a finished full run use exactly the validated judge, settings and prompts?    (no API)
 
 An answer is reused only when the prompt sent is identical (SHA-256) to one already answered: by the judge itself
 (resume), or, with --reuse-reference, by the reference run (only for the judge that made it).
@@ -752,6 +753,11 @@ PRIMARY = {"A": "adequate", "B": "response", "C": "outcome", "D": "later_use"}
 PARTS = [("A", "justified"), ("A", "substantive"), ("A", "redundant"), ("B", "is_doubt"), ("B", "response_group"),
          ("C", "relation"), ("C", "truth_prior"), ("C", "truth_revised"), ("D", "depends")]
 WEAK = {"checked_outcome": "checked_weak"}
+AI_GOLD = "expert review (AI assistant)"       # provider of an AI-written reference: never ranked as a judge
+
+# The acceptance rule. Fixed before any human gold exists; do not change it after seeing the results.
+RELIABLE, TENTATIVE = 0.80, 0.667              # Krippendorff (2004): reliable; tentative conclusions only
+MARGIN = 0.10                                  # "not worse than a human": the interval of (judge - humans) stays above -0.10
 
 
 def all3(j, s, r):
@@ -824,6 +830,45 @@ def judge_labels(rec):
     return out
 
 
+def pipeline_judge_labels(rec):
+    """What the FULL RUN reports for this item: the package's own outcome. Differs from judge_labels only for doubts:
+    in the full run a doubt inside a check that settles it is a verified check without a further question, and so is a
+    doubt settled in its own segment."""
+    out = judge_labels(rec)
+    if rec["type"] == "doubt":
+        x = rec["values"]["paper_outcome"]
+        x = {"answered_inline": "checked_verified", **WEAK}.get(x, x)
+        out = {"response": {"": x}, "response_group": {"": "check" if x and x.startswith("checked_") else x},
+               "is_doubt": {"": None if x is None else yn(x != "not_a_doubt")}}
+    return out
+
+
+def pipeline_human_labels(item, frozen, a, later=None, notes=None):
+    """A person's answers put through the steps the pipeline does in CODE, so that only the judge's decisions are compared:
+      redundant   can only be found where the code offers an earlier check (else: not redundant, as in the full run);
+      response    check or revision is not a judgment in the pipeline: it is the operation label of the responding
+                  segment (Task B's human gold). A responding segment without such a label keeps the person's own type."""
+    notes = Counter() if notes is None else notes
+    out = human_labels(item["type"], a, later)
+    if item["type"] == "check" and not frozen["pairs"]:
+        notes["checks without an earlier check to compare"] += 1
+        notes["... of these called redundant by the annotators"] += a.get("redundant") == "yes" and a.get("is_check") != "no"
+        out["adequate"] = {"": all3(*({"yes": True, "no": False}.get(out[k][""]) for k in ("justified", "substantive")), False)}
+        out["redundant"] = {"": None}
+    if item["type"] == "doubt" and a.get("is_doubt") == "yes" and a.get("response_type") in ("check", "revision", "abandon"):
+        units = {i - 1 for i in a.get("response_segments") or []}
+        kinds = {e["kind"] for e in frozen["events"] if units & set(e["unit_ids"])}
+        group = {"check": "check", "revise": "revised", "redirect": "abandoned"}.get(next(iter(kinds))) if len(kinds) == 1 else None
+        own = out["response_group"][""]
+        notes["doubts with a response"] += 1
+        notes["... responding segment has an operation label"] += group is not None
+        if group and group != own:
+            notes["... that label changes the annotator's type"] += 1
+            # "check" on a segment the person called a revision: whether it verifies was not asked
+            out["response"], out["response_group"] = {"": None if group == "check" else group}, {"": group}
+    return out
+
+
 def table(gold, other, name, window):
     """windows x K x K counts of (gold, other) and the category list. Units: those with a usable gold label. A missing
     answer of `other` is its own category, so it always counts as a disagreement."""
@@ -860,6 +905,16 @@ def kappa(m):
     return None if pe == 1 else float((po - pe) / (1 - pe))
 
 
+def ac1(m, cats):
+    """Gwet's AC1: chance-corrected like alpha, but stable when one label dominates. Reported next to alpha, never instead."""
+    k = len([c for c in cats if c != UNRESOLVED])
+    if k < 2 or not m.sum():
+        return None
+    p = (m.sum(0) + m.sum(1)) / (2 * m.sum())
+    pe = float((p * (1 - p)).sum() / (k - 1))
+    return None if pe >= 1 else float((m.trace() / m.sum() - pe) / (1 - pe))
+
+
 def macro_f1(m, cats):
     f = []
     for k, c in enumerate(cats):
@@ -889,7 +944,8 @@ def compare(gold, other, name, window, weights, only=None):
     missing = int(total[:, cats.index(UNRESOLVED)].sum()) if UNRESOLVED in cats else 0
     keep = [k for k, c in enumerate(cats) if c != UNRESOLVED]
     return {"n": int(total.sum()), "alpha": num(alpha(total)), "alpha_ci": interval(boot), "kappa": num(kappa(total)),
-            "agreement": num(total.trace() / total.sum()), "macro_f1": num(macro_f1(total, cats)), "unresolved": missing,
+            "agreement": num(total.trace() / total.sum()), "macro_f1": num(macro_f1(total, cats)), "ac1": num(ac1(total, cats)),
+            "majority_agreement": num(total.sum(1).max() / total.sum()), "unresolved": missing,
             "alpha_answered_only": num(alpha(total[np.ix_(keep, keep)])),
             "confusion": {"gold": cats, "rows": total.astype(int).tolist()}}, boot
 
@@ -908,26 +964,68 @@ def load_people(folder, items):
     return {dom: sorted(v)[:2] for dom, v in out.items() if len(v) >= 2}
 
 
-def cmd_score(a):
+RATES = {   # the numbers the paper reports: measure -> (name, label, the good labels, the labels that count)
+    "A": ("adequate-check rate", "adequate", {"yes"}, {"yes", "no"}),
+    "B": ("doubts acted on (verified check or revision)", "response", {"checked_verified", "revised"},
+          {"checked_verified", "checked_weak", "revised", "abandoned", "dangling"}),
+    "C": ("successful share of revised false claims", "outcome", {"successful"}, {"successful", "failed", "evasive"}),
+    "D": ("uses that take the revised value", "later_use", {"revised"}, {"revised", "prior"}),
+}
+
+
+def rate_counts(labels, q, window, order, units):
+    """[good, counted] per window, over the units the gold labels."""
     import numpy as np
-    data = json.loads(a.items.read_text(encoding="utf-8"))
-    items = {it["item_id"]: it for it in data["items"] if not it["practice"]}
-    later = {i: [g["idx"] for g in it["propagation"]["later_segments"]] for i, it in items.items() if it.get("propagation")}
-    judges = {}
-    for f in sorted(a.judges.glob("*.json")):
-        j = json.loads(f.read_text(encoding="utf-8"))
-        if j.get("format") != JUDGE_FORMAT:
-            continue
-        if j["items_version"] != data["study"]["items_version"] or set(j["items"]) != set(items):
-            raise SystemExit(f"{f.name}: other items than {a.items}")
-        judges[j["judge"]] = j
-    if not judges:
-        raise SystemExit(f"no judge files in {a.judges}")
-    if len({j["inputs_sha256"] for j in judges.values()}) != 1:
-        raise SystemExit("the judges answered different inputs")
-    window = {i: r["window"] for i, r in next(iter(judges.values()))["items"].items()}
-    labels = {n: {i: judge_labels(r) for i, r in j["items"].items()} for n, j in judges.items()}
-    gold, domains = {}, []
+    _, name, good, base = RATES[q]
+    m = np.zeros((len(order), 2))
+    for iid, u in units:
+        v = (labels.get(iid) or {}).get(name, {}).get(u)
+        if v in base:
+            m[order.index(window[iid])] += (v in good, 1)
+    return m
+
+
+def rate_bias(gold, judge, q, window, weights):
+    """The paper's number from the judge minus the same number from the gold, on the same items (paired bootstrap)."""
+    import numpy as np
+    order, name = sorted(set(window.values())), RATES[q][1]
+    units = [(i, u) for i, g in gold.items() for u, v in g.get(name, {}).items() if v is not None]
+    g, j = (rate_counts(x, q, window, order, units) for x in (gold, judge))
+    if not g[:, 1].sum() or not j[:, 1].sum():
+        return None
+    with np.errstate(all="ignore"):
+        bg, bj = weights @ g, weights @ j
+        diff = bj[:, 0] / bj[:, 1] - bg[:, 0] / bg[:, 1]
+    rg, rj = g.sum(0), j.sum(0)
+    return {"rate": RATES[q][0], "gold": num(rg[0] / rg[1]), "judge": num(rj[0] / rj[1]), "gold_n": int(rg[1]),
+            "judge_n": int(rj[1]), "bias": num(rj[0] / rj[1] - rg[0] / rg[1]), "bias_ci": interval(diff)}
+
+
+def verdict(r, versus):
+    """The acceptance rule for one measure (constants at the top of this section)."""
+    if not r or r["alpha"] is None:
+        return "not measured", "no usable gold labels"
+    x, human = r["alpha"], versus and versus["ci"] and versus["ci"][0] > -MARGIN
+    if x >= RELIABLE:
+        return "supported", f"alpha at least {RELIABLE}"
+    if x >= TENTATIVE:
+        return ("supported", f"alpha at least {TENTATIVE} and not worse than a second human") if human else (
+            "tentative", f"alpha at least {TENTATIVE}; " + ("worse than, or not shown to match, a second human" if versus
+                                                              else "human vs human agreement not available yet"))
+    if human:
+        return "tentative", f"alpha below {TENTATIVE}, but not worse than a second human: the question itself is hard"
+    return "not supported", f"alpha below {TENTATIVE}" + ("" if versus else "; human vs human agreement not available yet")
+
+
+def load_gold(a, data, items):
+    """item id -> answers, the domains covered, and where they come from."""
+    if a.provisional_gold:
+        g = json.loads(a.provisional_gold.read_text(encoding="utf-8"))
+        if g["items_version"] != data["study"]["items_version"] or set(g["items"]) != set(items):
+            raise SystemExit(f"{a.provisional_gold.name}: other items than {a.items}")
+        return ({i: r["answers"] for i, r in g["items"].items()}, sorted({it["domain"] for it in items.values()}),
+                f"PROVISIONAL: {g['judge']}, written by an AI assistant, not by humans")
+    answers, domains = {}, []
     for f in sorted(a.gold.glob("*.json")) if a.gold.exists() else []:
         g = json.loads(f.read_text(encoding="utf-8"))
         if "scored-test" in f.name or "draft" in f.name or "items" not in g or "domain" not in g:
@@ -935,31 +1033,107 @@ def cmd_score(a):
         if g.get("items_version") != data["study"]["items_version"] or g.get("n_pending"):
             raise SystemExit(f"{f.name}: other items, or not fully adjudicated")
         domains.append(g["domain"])
-        for r in g["items"]:
-            if r["item_id"] in items:
-                gold[r["item_id"]] = human_labels(items[r["item_id"]]["type"], r["answers"], later.get(r["item_id"]))
+        answers.update({r["item_id"]: r["answers"] for r in g["items"] if r["item_id"] in items})
+    return answers, domains, "adjudicated human gold"
+
+
+def evaluate(gold, labels, one, two, items, domains, window, weights):
+    """Every judge against the gold on one set of labels: agreement, ranking, humans, and the paper's rates."""
+    import numpy as np
+    names, res, boots = sorted(labels), {n: {} for n in labels}, {}
+    for n in names:
+        for q, name in list(PRIMARY.items()) + PARTS:
+            r, b = compare(gold, labels[n], name, window, weights)
+            if r is None:
+                continue
+            res[n][f"{q}.{name}"] = r
+            if PRIMARY.get(q) == name:
+                boots[(n, q)] = b
+                r["by_domain"] = {d: (lambda z: z and {k: z[k] for k in ("n", "alpha", "agreement")})(
+                    compare(gold, labels[n], name, window, weights, {i for i in items if items[i]["domain"] == d})[0])
+                    for d in domains}
+    measured = [q for q in PRIMARY if all((n, q) in boots and res[n][f"{q}.{PRIMARY[q]}"]["alpha"] is not None for n in names)]
+    if not measured:
+        raise SystemExit("the gold holds no usable labels")
+    human = {f"{q}.{name}": compare(one, two, name, window, weights)[0] for q, name in list(PRIMARY.items()) + PARTS} if one else {}
+    hboot = {q: compare(one, two, PRIMARY[q], window, weights)[1] for q in measured} if one else {}
+
+    def ranking(point, boot):
+        best = max(names, key=lambda n: point[n])
+        stacked = np.nan_to_num(np.array([boot[n] for n in names]), nan=-9)
+        wins = np.bincount(stacked.argmax(0), minlength=len(names)) / stacked.shape[1]
+        rows = []
+        for n in sorted(names, key=lambda n: -point[n]):
+            ci = interval(boot[best] - boot[n]) if n != best else None
+            rows.append({"judge": n, "alpha": num(point[n]), "alpha_ci": interval(boot[n]),
+                         "behind_best": num(point[best] - point[n]), "behind_best_ci": ci,
+                         "clearly_worse_than_best": bool(ci and ci[0] > 0), "best_in_resamples": num(wins[names.index(n)])})
+        return rows
+    overall = {n: float(np.mean([res[n][f"{q}.{PRIMARY[q]}"]["alpha"] for q in measured])) for n in names}
+    ranks = {"overall": ranking(overall, {n: np.mean([boots[(n, q)] for q in measured], axis=0) for n in names})}
+    for q in measured:
+        ranks[q] = ranking({n: res[n][f"{q}.{PRIMARY[q]}"]["alpha"] for n in names}, {n: boots[(n, q)] for n in names})
+    versus = {n: {} for n in names}
+    for n in names:
+        for q in measured:
+            h = human.get(f"{q}.{PRIMARY[q]}")
+            if h and h["alpha"] is not None:
+                versus[n][q] = {"judge_minus_humans": num(res[n][f"{q}.{PRIMARY[q]}"]["alpha"] - h["alpha"]),
+                                "ci": interval(boots[(n, q)] - hboot[q])}
+    return {"results": res, "humans": human, "ranking": ranks, "judge_vs_humans": versus, "measures_in_overall": measured,
+            "rates": {n: {q: rate_bias(gold, labels[n], q, window, weights) for q in PRIMARY} for n in names},
+            "verdicts": {n: {q: dict(zip(("verdict", "why"), verdict(res[n].get(f"{q}.{PRIMARY[q]}"), versus[n].get(q))))
+                             for q in PRIMARY} for n in names}}
+
+
+def cmd_score(a):
+    import numpy as np
+    data = json.loads(a.items.read_text(encoding="utf-8"))
+    items = {it["item_id"]: it for it in data["items"] if not it["practice"]}
+    later = {i: [g["idx"] for g in it["propagation"]["later_segments"]] for i, it in items.items() if it.get("propagation")}
+    judges, skipped = {}, []
+    for f in sorted(a.judges.glob("*.json")):
+        j = json.loads(f.read_text(encoding="utf-8"))
+        if j.get("format") != JUDGE_FORMAT:
+            continue
+        if j.get("provider") == AI_GOLD:                          # a reference, not a candidate judge
+            skipped.append(j["judge"])
+            continue
+        if j["items_version"] != data["study"]["items_version"] or set(j["items"]) != set(items):
+            raise SystemExit(f"{f.name}: other items than {a.items}")
+        judges[j["judge"]] = j
+    if not judges:
+        raise SystemExit(f"no judge files in {a.judges}")
+    bundles, _, sha = load_inputs(a.inputs)
+    if {j["inputs_sha256"] for j in judges.values()} != {sha}:
+        raise SystemExit(f"the judges answered other inputs than {a.inputs}")
+    frozen = {i: r for b in bundles for i, r in b["items"].items()}
+    window = {i: r["window"] for i, r in frozen.items()}
+    answers, domains, source = load_gold(a, data, items)
     a.output.mkdir(parents=True, exist_ok=True)
-    order = sorted(set(window.values()))
+    order, names = sorted(set(window.values())), sorted(judges)
     rng = np.random.default_rng(a.seed)
     weights = rng.multinomial(len(order), np.full(len(order), 1 / len(order)), size=a.resamples).astype(float)
-    names = sorted(judges)
-    report = {"format": "trace-task-c/judge-study/v1", "items_version": data["study"]["items_version"],
-              "domains_with_gold": domains, "windows": len(order), "resamples": a.resamples, "seed": a.seed,
-              "primary": "Krippendorff's alpha (nominal) of each measure's label against the adjudicated human gold; an "
-                         "answer the judge could not give counts as a disagreement; overall = mean of the four alphas; "
-                         "95% percentile bootstrap over windows, the same resamples for every judge",
+    report = {"format": "trace-task-c/judge-study/v2", "items_version": data["study"]["items_version"], "inputs_sha256": sha,
+              "gold": source, "domains_with_gold": domains, "windows": len(order), "resamples": a.resamples, "seed": a.seed,
+              "not_ranked": skipped,
+              "primary": "Krippendorff's alpha (nominal) between the full run's label and the gold put through the same code "
+                         "steps; an answer the judge could not give counts as a disagreement; overall = mean of the four "
+                         "alphas; 95% percentile bootstrap over windows, the same resamples for every judge",
+              "acceptance_rule": {"reliable": RELIABLE, "tentative": TENTATIVE, "margin_to_humans": MARGIN,
+                                  "note": "fixed before any human gold existed"},
               "judges": {n: {"model": j["model"], "usage": j["usage"], "settings": j["settings"],
                              "requests_without_usable_answer": j["requests_without_usable_answer"]} for n, j in judges.items()}}
-    lines = ["# Task C judge study", "", f"Items: {data['study']['items_version']}; windows: {len(order)}.", ""]
+    lines = ["# Task C judge study", "", f"Items: {data['study']['items_version']}; {len(order)} windows.", ""]
 
     def cell(x, ci=True):
         if not x or x["alpha"] is None:
             return "–"
         return f"{x['alpha']:.3f}" + (f" [{x['alpha_ci'][0]:.2f}, {x['alpha_ci'][1]:.2f}]" if ci and x["alpha_ci"] else "")
 
-    if not gold:
+    if not answers:
         report["status"] = "no human gold yet"
-        pairs = {}
+        labels, pairs = {n: {i: pipeline_judge_labels(r) for i, r in j["items"].items()} for n, j in judges.items()}, {}
         lines += ["**No human gold yet: the judges cannot be ranked.** Below: agreement between the judges (alpha). It "
                   "shows where they differ, not which one is right.", ""]
         for q, name in PRIMARY.items():
@@ -974,80 +1148,76 @@ def cmd_score(a):
             lines.append("")
         report["between_judges"] = pairs
     else:
-        report["status"] = "complete" if len(domains) == 3 else f"PARTIAL: gold of {domains} only"
-        people = load_people(a.annotations, items) if a.annotations and a.annotations.exists() else {}
-        one, two = {}, {}
+        provisional = bool(a.provisional_gold)
+        report["status"] = "DRY RUN" if provisional else "complete" if len(domains) == 3 else f"PARTIAL: gold of {domains} only"
+        people = load_people(a.annotations, items) if a.annotations and a.annotations.exists() and not provisional else {}
+        first, second = {}, {}
         for dom, pair in people.items():
             if dom in domains:
-                for side, (_, got) in zip((one, two), pair):
-                    side.update({i: human_labels(items[i]["type"], x, later.get(i)) for i, x in got.items()})
-        res, boots = {n: {} for n in names}, {}
-        for n in names:
-            for q, name in list(PRIMARY.items()) + PARTS:
-                r, b = compare(gold, labels[n], name, window, weights)
-                if r is None:
-                    continue
-                res[n][f"{q}.{name}"] = r
-                if PRIMARY.get(q) == name:
-                    boots[(n, q)] = b
-                    r["by_domain"] = {d: (lambda z: z and {k: z[k] for k in ("n", "alpha", "agreement")})(
-                        compare(gold, labels[n], name, window, weights, {i for i in items if items[i]["domain"] == d})[0])
-                        for d in domains}
-        measured = [q for q in PRIMARY if all((n, q) in boots and res[n][f"{q}.{PRIMARY[q]}"]["alpha"] is not None for n in names)]
-        overall = {n: float(np.mean([res[n][f"{q}.{PRIMARY[q]}"]["alpha"] for q in measured])) for n in names}
-        with np.errstate(all="ignore"):
-            over_boot = {n: np.mean([boots[(n, q)] for q in measured], axis=0) for n in names}
-        human = {f"{q}.{name}": compare(one, two, name, window, weights)[0] for q, name in list(PRIMARY.items()) + PARTS} if one else {}
-        hboot = {q: compare(one, two, PRIMARY[q], window, weights)[1] for q in measured} if one else {}
-
-        def ranking(point, boot):
-            best = max(names, key=lambda n: point[n])
-            rows = []
-            for n in sorted(names, key=lambda n: -point[n]):
-                ci = interval(boot[best] - boot[n]) if n != best else None
-                rows.append({"judge": n, "alpha": num(point[n]), "alpha_ci": interval(boot[n]),
-                             "behind_best": num(point[best] - point[n]), "behind_best_ci": ci,
-                             "clearly_worse_than_best": bool(ci and ci[0] > 0)})
-            return rows
-        ranks = {"overall": ranking(overall, over_boot)}
-        for q in measured:
-            ranks[q] = ranking({n: res[n][f"{q}.{PRIMARY[q]}"]["alpha"] for n in names}, {n: boots[(n, q)] for n in names})
-        versus = {}
-        for n in names:
-            for q in measured:
-                h = human.get(f"{q}.{PRIMARY[q]}")
-                if h and h["alpha"] is not None:
-                    versus.setdefault(n, {})[q] = {"judge_minus_humans": num(res[n][f"{q}.{PRIMARY[q]}"]["alpha"] - h["alpha"]),
-                                                   "ci": interval(boots[(n, q)] - hboot[q])}
-        paper = {}
-        for n in names:                                       # secondary: the package's own outcome of a doubt
-            got = {i: {"o": {"": WEAK.get(r["values"]["paper_outcome"], r["values"]["paper_outcome"])}}
-                   for i, r in judges[n]["items"].items() if r["type"] == "doubt"}
-            r = compare({i: {"o": g["response"]} for i, g in gold.items() if "response" in g}, got, "o", window, weights)[0]
-            paper[n] = r and {k: r[k] for k in ("n", "alpha", "alpha_ci", "agreement")}
-        report.update(results=res, humans=human, ranking=ranks, judge_vs_humans=versus, doubt_paper_outcome=paper,
-                      measures_in_overall=measured)
-        top = ranks["overall"]
-        ties = [r["judge"] for r in top[1:] if not r["clearly_worse_than_best"]]
-        lines += [f"Status: **{report['status']}**.", "",
-                  f"**Best overall: {top[0]['judge']}** (mean alpha {top[0]['alpha']:.3f} over {', '.join(measured)}). "
+                for side, (_, got) in zip((first, second), pair):
+                    side.update(got)
+        notes = Counter()
+        through = lambda x, n=None: {i: pipeline_human_labels(items[i], frozen[i], y, later.get(i), n) for i, y in x.items()}  # noqa: E731
+        asked = lambda x: {i: human_labels(items[i]["type"], y, later.get(i)) for i, y in x.items()}  # noqa: E731
+        main_ = evaluate(through(answers, notes), {n: {i: pipeline_judge_labels(r) for i, r in j["items"].items()}
+                                                   for n, j in judges.items()}, through(first), through(second), items, domains,
+                         window, weights)
+        raw = evaluate(asked(answers), {n: {i: judge_labels(r) for i, r in j["items"].items()} for n, j in judges.items()},
+                       asked(first), asked(second), items, domains, window, weights)
+        revisions = [x for i, x in answers.items() if items[i]["type"] == "revision"]
+        slots = [x for i, x in answers.items() if i in later and x.get("is_revision") == "yes"]
+        share = lambda k, rows: {"yes": sum(x.get(k) == "yes" for x in rows), "of": sum(x.get(k) in ("yes", "no") for x in rows)}  # noqa: E731
+        extraction = {**{k: share(k, revisions) for k in ("is_revision", "prior_faithful", "revised_faithful")},
+                      "question_ok": share("question_ok", slots)}
+        report.update(main_, as_asked=raw, code_steps=dict(notes), extraction=extraction)
+        res, human, measured = main_["results"], main_["humans"], main_["measures_in_overall"]
+        top = main_["ranking"]["overall"]
+        best, ties = top[0]["judge"], [r["judge"] for r in top[1:] if not r["clearly_worse_than_best"]]
+        cost = {n: sum(u["cost_usd"] for u in judges[n]["usage"].values()) for n in names}
+        cheap = [n for n in sorted(ties, key=cost.get) if cost[n] < cost[best]]
+        chosen = {"judge": best, "cheaper_and_not_clearly_worse": cheap, "verdicts": main_["verdicts"][best]}
+        report["chosen"] = chosen
+        if provisional:
+            lines += [f"> **DRY RUN. The gold is {source}.** These numbers show how the report will look. They are not "
+                      "evidence that a judge is trustworthy and must not be reported as agreement with humans.", ""]
+        lines += [f"Gold: {source}. Status: **{report['status']}**.", "", "## 1. Which judge", "",
+                  f"**{best}** has the highest mean alpha ({top[0]['alpha']:.3f} over {', '.join(measured)}) and is first in "
+                  f"{100 * top[0]['best_in_resamples']:.0f}% of the resamples. "
                   + (f"Not clearly better than: {', '.join(ties)} (the 95% interval of the difference includes 0)." if ties
                      else "Every other judge is clearly worse (the 95% interval of the difference excludes 0)."), "",
-                  "Krippendorff's alpha with the human gold [95% interval]:", "",
+                  "Krippendorff's alpha with the gold [95% interval], on the labels the full run reports:", "",
                   "| Judge | " + " | ".join(f"{q} {MEASURES[q]}" for q in PRIMARY) + " | Overall | Cost (USD) |",
                   "|---" * 7 + "|"]
         for r in top:
             n = r["judge"]
             lines.append(f"| {n} | " + " | ".join(cell(res[n].get(f"{q}.{PRIMARY[q]}")) for q in PRIMARY)
-                         + f" | {r['alpha']:.3f} [{r['alpha_ci'][0]:.2f}, {r['alpha_ci'][1]:.2f}] | "
-                         + f"{sum(u['cost_usd'] for u in judges[n]['usage'].values()):.2f} |")
-        if human:
-            lines.append("| Human vs human | " + " | ".join(cell(human.get(f"{q}.{PRIMARY[q]}")) for q in PRIMARY) + " | | |")
-        lines += ["", "Best judge per measure:", ""]
-        for q in measured:
-            t = [r["judge"] for r in ranks[q][1:] if not r["clearly_worse_than_best"]]
-            lines.append(f"- {q} {MEASURES[q]}: **{ranks[q][0]['judge']}**" + (f"; not clearly better than {', '.join(t)}" if t else ""))
-        lines += ["", "Each question on its own (alpha):", "", "| Question | n | " + " | ".join(names) + " | Human vs human |",
+                         + f" | {r['alpha']:.3f} [{r['alpha_ci'][0]:.2f}, {r['alpha_ci'][1]:.2f}] | {cost[n]:.2f} |")
+        lines.append("| Human vs human | " + " | ".join(cell(human.get(f"{q}.{PRIMARY[q]}")) for q in PRIMARY) + " | | |" if human
+                     else "| Human vs human | needs two annotators | | | | | |")
+        lines += ["", f"## 2. Can {best} be trusted in the full run", "",
+                  f"Rule, fixed before any human gold: *supported* = alpha at least {RELIABLE}, or at least {TENTATIVE} and not "
+                  f"worse than a second human (the interval of judge minus humans stays above -{MARGIN}); *tentative* = one of "
+                  "the two; else *not supported*.", "",
+                  "| Measure | n | Alpha | AC1 | Agreement | Always the commonest label | Human vs human | Verdict |", "|---" * 8 + "|"]
+        for q in PRIMARY:
+            r, v = res[best].get(f"{q}.{PRIMARY[q]}"), main_["verdicts"][best][q]
+            if r:
+                lines.append(f"| {q} {MEASURES[q]} | {r['n']} | {cell(r)} | {r['ac1'] if r['ac1'] is None else format(r['ac1'], '.3f')} "
+                             f"| {r['agreement']:.0%} | {r['majority_agreement']:.0%} | "
+                             f"{cell(human.get(f'{q}.{PRIMARY[q]}'), False)} | **{v['verdict']}**: {v['why']} |")
+        lines += ["", "Would the paper's numbers change? The same rate from the judge and from the gold, on the same items:", "",
+                  "| Judge | " + " | ".join(f"{q}: {RATES[q][0]}" for q in PRIMARY) + " |", "|---" * 5 + "|"]
+        rates = main_["rates"]
+        for r in top:
+            cells = []
+            for q in PRIMARY:
+                x = rates[r["judge"]][q]
+                cells.append("–" if not x else f"{x['judge']:.0%} vs {x['gold']:.0%} ({100 * x['bias']:+.0f} points"
+                             + (f" [{100 * x['bias_ci'][0]:+.0f}, {100 * x['bias_ci'][1]:+.0f}])" if x["bias_ci"] else ")"))
+            lines.append(f"| {r['judge']} | " + " | ".join(cells) + " |")
+        lines += ["", "A judge that errs in both directions can disagree on items and still give the right rate; a shift whose "
+                  "interval excludes 0 must be stated next to the full-run number.", "",
+                  "## 3. Each question on its own (alpha)", "", "| Question | n | " + " | ".join(names) + " | Human vs human |",
                   "|---" * (len(names) + 3) + "|"]
         for q, name in PARTS:
             k = f"{q}.{name}"
@@ -1055,20 +1225,104 @@ def cmd_score(a):
             if have:
                 lines.append(f"| {q} {name} | {have[0]['n']} | " + " | ".join(cell(res[n].get(k), False) for n in names)
                              + f" | {cell(human.get(k), False)} |")
-        lines += ["", "The items were built from Gemini 3.8 Flash's own targets, claims and questions, which may favour that "
-                  "judge; state this with the results.", ""]
+        lines += ["", "## 4. What to state with the results", "",
+                  "Steps the pipeline does in code, applied to the annotators' answers too:", ""]
+        lines += [f"- {k}: {v}" for k, v in notes.items()]
+        lines += ["", "Where a responding segment has an operation label, the gold and the judge both take check or revision "
+                  "from that same label. That part of B agrees by construction; it is the pipeline's rule, not the judge's skill.",
+                  "", "Without them (the annotators' answers as given, and the judge's answer about the reasoning after the doubt):", "",
+                  "| Judge | " + " | ".join(PRIMARY) + " | Overall |", "|---" * 6 + "|"]
+        for r in raw["ranking"]["overall"]:
+            lines.append(f"| {r['judge']} | " + " | ".join(cell(raw["results"][r["judge"]].get(f"{q}.{PRIMARY[q]}"), False)
+                                                           for q in PRIMARY) + f" | {r['alpha']:.3f} |")
+        lines += ["", "What the reference judge extracted and every judge was given, checked by the annotators: "
+                  + "; ".join(f"{k} {v['yes']} of {v['of']}" for k, v in extraction.items()) + ".", "",
+                  "The items were built from Gemini 3.8 Flash's own targets, claims and questions, which may favour that "
+                  "judge. Finding the doubts, targets, claims and questions is itself a judge step of the full run: it is "
+                  "checked here (line above) for that judge only. If another judge does the full run, state this.", ""]
         with open(a.output / "taskC_judge_scores.csv", "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
-            w.writerow(["judge", "measure", "label", "n", "alpha", "ci_low", "ci_high", "kappa", "agreement", "macro_f1",
-                        "unresolved", "alpha_answered_only"])
-            for n, table_ in [*res.items(), *([("human_vs_human", human)] if human else [])]:
-                for k, r in table_.items():
-                    if r:
-                        w.writerow([n, *k.split("."), r["n"], r["alpha"], *(r["alpha_ci"] or ["", ""]), r["kappa"],
-                                    r["agreement"], r["macro_f1"], r["unresolved"], r["alpha_answered_only"]])
+            w.writerow(["gold", "labels", "judge", "measure", "label", "n", "alpha", "ci_low", "ci_high", "ac1", "kappa", "agreement",
+                        "majority_agreement", "macro_f1", "unresolved", "alpha_answered_only"])
+            for view, e in (("full_run", main_), ("as_asked", raw)):
+                for n, table_ in [*e["results"].items(), *([("human_vs_human", e["humans"])] if e["humans"] else [])]:
+                    for k, r in table_.items():
+                        if r:
+                            w.writerow(["provisional_ai" if provisional else "human", view, n, *k.split("."), r["n"], r["alpha"],
+                                        *(r["alpha_ci"] or ["", ""]), r["ac1"], r["kappa"], r["agreement"], r["majority_agreement"],
+                                        r["macro_f1"], r["unresolved"], r["alpha_answered_only"]])
     write_atomic(a.output / "taskC_judge_study.json", dumps(report, indent=1))
     write_atomic(a.output / "taskC_judge_study.md", "\n".join(lines) + "\n")
     print("\n".join(lines))
+
+
+# Settings that do not change an answer: speed, budget, bookkeeping, and segmentation/labelling context sizes.
+NOT_COMPARED = {"max_requests_per_minute", "max_concurrency", "max_total_requests", "max_input_tokens_per_problem",
+                "input_usd_per_million", "output_usd_per_million", "pricing_snapshot", "api_key_env", "request_timeout_seconds",
+                "transport_retries", "model_card_url", "sdk_version", "batch_size", "context_segments", "context_tokens"}
+IDENTITIES = ("inspect_quality", "inspect_coverage", "revise_quality", "revise_incorporation")
+
+
+def cmd_verify_full_run(a):
+    """The validation holds for the full run only if it uses the same judge, settings, prompts and answer schemas."""
+    from reasoning_anatomy import inspect_coverage as ic, inspect_quality as iq, prompts, revise_incorporation as ri
+    from reasoning_anatomy import revise_quality as rq
+    from reasoning_anatomy.ids import digest
+    from reasoning_anatomy.ledger import RunLedger
+    judge = json.loads(a.judge_file.read_text(encoding="utf-8"))
+    bundles, _, _ = load_inputs(a.inputs)
+    want = {k: c.model_dump(mode="json") for k, c in judge_configs(bundles[0]["annotation"], judge).items()}
+    texts = {digest(getattr(prompts, x)): x for x in (
+        "INSPECT_QUALITY_PROMPT", "INSPECT_QUALITY_REASONS_PROMPT", "INSPECT_QUALITY_PAIR_PROMPT", "INSPECT_COVERAGE_DOUBT_PROMPT",
+        "INSPECT_COVERAGE_RESPONSE_PROMPT", "CLAIM_ENTAILMENT_PROMPT", "CLAIM_VERIFICATION_PROMPT")}
+    schemas = {digest(getattr(m, x).model_json_schema()): x for m, x in (
+        (iq, "InspectionDecision"), (iq, "ReasonDecision"), (iq, "PairDecision"), (ic, "DoubtDecision"), (ic, "ResponseDecision"),
+        (rq, "ClaimEntailment"), (rq, "ClaimVerdict"))}
+    steps = ("SLOT", "USES", "USE_CHECK", "ASSERTION", "CONFIRM")          # propagation records one hash for all of its prompts
+    texts[digest([getattr(prompts, f"INCORPORATION_{x}_PROMPT") for x in steps])] = "all INCORPORATION prompts"
+    schemas[digest([getattr(ri, "Incorporation" + x.title().replace("_", "")).model_json_schema() for x in steps])] = \
+        "all Incorporation schemas"
+    found, problems, outputs = {k: set() for k in IDENTITIES}, [], []
+
+    def hashes(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k not in ("source_snapshots", "inspection_snapshot", "implementation", "population"):
+                    yield from hashes(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from hashes(v)
+        elif isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x):
+            yield x
+    for db in sorted(p for r in a.runs for p in Path(r).rglob("run.sqlite3")):
+        ledger = RunLedger(db.parent, read_only=True)
+        try:
+            ids = {k: v for k in IDENTITIES if (v := ledger.metadata(k + "_identity"))}
+        finally:
+            ledger.close()
+        for kind, x in ids.items():
+            outputs.append(str(db.parent))
+            found[kind] |= set(hashes(x))
+            for role in ("judge", "verifier", "entailment"):
+                if role in x:
+                    ref = want["entailment" if role == "entailment" else "judge"]
+                    for f in sorted((set(ref) | set(x[role])) - NOT_COMPARED):
+                        if ref.get(f) != x[role].get(f):
+                            problems.append({"output": str(db.parent), "role": role, "setting": f, "validated": ref.get(f),
+                                             "full_run": x[role].get(f)})
+    if not outputs:
+        raise SystemExit(f"no measure outputs (run.sqlite3) under {[str(r) for r in a.runs]}")
+    everything = set().union(*found.values())
+    for kind in IDENTITIES:
+        if not found[kind]:
+            problems.append({"missing_measure": kind})
+    if all(found.values()):
+        problems += [{"prompt_or_schema_not_the_validated_one": x} for h, x in {**texts, **schemas}.items() if h not in everything]
+    out = {"identical": not problems, "judge": judge["judge"], "model": judge["model"], "outputs_checked": len(outputs),
+           "prompts_and_schemas_compared": len(texts) + len(schemas), "differences": problems}
+    write_atomic(a.output, dumps(out, indent=1))
+    print(json.dumps({**out, "differences": problems[:20]}, indent=1))
+    return 0 if not problems else 1
 
 
 def cmd_reference_check(a):
@@ -1133,11 +1387,19 @@ def main(argv=None):
     for x in ("items", "judges", "gold", "output"):
         p.add_argument("--" + x, type=Path, required=True)
     p.add_argument("--annotations", type=Path)
+    p.add_argument("--inputs", type=Path, required=True, help="the frozen inputs (for the steps the pipeline does in code)")
+    p.add_argument("--provisional-gold", type=Path, help="an AI-written reference in the judge format, used INSTEAD of "
+                   "the human gold for a dry run; every output says so")
     p.add_argument("--resamples", type=int, default=2000)
     p.add_argument("--seed", type=int, default=20261226)
+    p = sub.add_parser("verify-full-run")
+    p.add_argument("--judge-file", type=Path, required=True, help="judges/<judge>.json of the validated judge")
+    p.add_argument("--inputs", type=Path, required=True)
+    p.add_argument("--runs", type=Path, nargs="+", required=True, help="folders that hold the full run's measure outputs")
+    p.add_argument("--output", type=Path, required=True)
     a = ap.parse_args(argv)
     return {"inputs": cmd_inputs, "run": cmd_run, "export": cmd_export, "score": cmd_score, "check": cmd_check,
-            "reference-check": cmd_reference_check}[a.cmd](a) or 0
+            "reference-check": cmd_reference_check, "verify-full-run": cmd_verify_full_run}[a.cmd](a) or 0
 
 
 if __name__ == "__main__":
