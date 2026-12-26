@@ -165,6 +165,10 @@ assignments (below).
 - **Protocol version 5 of revision propagation:** `tools/incorporation_v5.py <package folder>` changes the package in place: no work
   note before the answer (it caused provider refusals), and correctly rounded numbers count as the value. Run it on the package of
   the judge validation **and** of the full run. The tool refuses to mix versions, and `verify-full-run` compares them.
+- **Protocol version 16 of inspection quality (prepared, not yet part of the notebook):** `tools/inspect_quality_v16.py <package folder>`
+  accepts a check's verdict quoted from any shown segment after the check. Version 15 looked only in the check and in the segments the
+  judge listed as its procedure, so correctly quoted conclusions became missing answers. No prompt changes. Like version 5 above, it
+  must be applied to the package of the judge validation **and** of the full run.
 - **Dry run:** `--provisional-gold <file>` scores against an AI-written reference and marks every output as such. A file with
   `"codebook": "pipeline"` was answered with the judges' own definitions; its labels are used as they are. It tests the
   analysis. It is not human agreement and must not be reported as such.
