@@ -538,11 +538,21 @@ def check_kind(d):
     return "checked_verified" if d["substantive"] else "checked_outcome" if d["substantive_broad"] else "checked_weak"
 
 
+def same_protocol(spec):
+    """A judge is asked, read and compared only with the protocol it is defined for (tools/incorporation_v5.py changes it)."""
+    from reasoning_anatomy.revise_incorporation import PROTOCOL
+    want = spec.get("protocol", "revise_incorporation_v4")
+    if want != PROTOCOL:
+        raise SystemExit(f"this judge is defined for {want}, but the installed package has {PROTOCOL}: "
+                         + ("run incorporation_v5.py on the package" if want > PROTOCOL else "install the unchanged package"))
+
+
 def judge_configs(annotation, spec):
     """The judge's configuration, and the same judge at the entailment role's thinking level (medium: the package's
     fixed setting for that call, for every provider)."""
     from reasoning_anatomy.config import AnnotationConfig
     from reasoning_anatomy.runtime_selection import select_annotation
+    same_protocol(spec)
     settings = dict(spec["settings"], input_usd_per_million=spec["price"][0], output_usd_per_million=spec["price"][1],
                     pricing_snapshot="Task C judge study; verify on the provider's pricing page")
     base = select_annotation({**annotation, "max_total_requests": 100000}, provider=spec["provider"], model=spec["model"],
@@ -734,6 +744,7 @@ def cmd_export(a):
            "returned_model_versions": dict(Counter(f"{r['response'].get('model_version')} ({r['source']})" for r in judge.rows)),
            "settings": spec["settings"], "entailment_setting": configs["entailment"].thinking_setting,
            "transport": spec.get("transport") or "provider API", "price": spec["price"],
+           "protocol_version": spec.get("protocol", "revise_incorporation_v4"),
            "package_version": reasoning_anatomy.__version__, "items_version": version, "inputs_sha256": sha,
            "protocol": "the package's own requests on the frozen inputs of the website's scored items (tools/taskc_judge_study.py)",
            "usage": usage_of(judge.rows, spec["price"]), "requests_without_usable_answer": dict(failed),
@@ -1279,7 +1290,8 @@ def cmd_verify_full_run(a):
     from reasoning_anatomy.ledger import RunLedger
     judge = json.loads(a.judge_file.read_text(encoding="utf-8"))
     bundles, _, _ = load_inputs(a.inputs)
-    want = {k: c.model_dump(mode="json") for k, c in judge_configs(bundles[0]["annotation"], judge).items()}
+    version = judge.get("protocol_version", "revise_incorporation_v4")
+    want = {k: c.model_dump(mode="json") for k, c in judge_configs(bundles[0]["annotation"], {**judge, "protocol": version}).items()}
     texts = {digest(getattr(prompts, x)): x for x in (
         "INSPECT_QUALITY_PROMPT", "INSPECT_QUALITY_REASONS_PROMPT", "INSPECT_QUALITY_PAIR_PROMPT", "INSPECT_COVERAGE_DOUBT_PROMPT",
         "INSPECT_COVERAGE_RESPONSE_PROMPT", "CLAIM_ENTAILMENT_PROMPT", "CLAIM_VERIFICATION_PROMPT")}
@@ -1311,6 +1323,8 @@ def cmd_verify_full_run(a):
         for kind, x in ids.items():
             outputs.append(str(db.parent))
             found[kind] |= set(hashes(x))
+            if kind == "revise_incorporation" and x.get("protocol") != version:
+                problems.append({"output": str(db.parent), "setting": "protocol", "validated": version, "full_run": x.get("protocol")})
             for role in ("judge", "verifier", "entailment"):
                 if role in x:
                     ref = want["entailment" if role == "entailment" else "judge"]
