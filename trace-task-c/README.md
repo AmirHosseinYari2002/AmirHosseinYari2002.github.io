@@ -30,6 +30,8 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
 | `tools/validate.js` | Checks `items.json` (and exports) before deploying |
 | `tools/taskC_measures.ipynb` | Colab: runs the four measures on the Task B gold data and builds `items.json` |
 | `tools/taskb_gold_run.py`, `tools/taskc_export_measures.py`, `tools/build_items.py` | The notebook's steps (embedded in it) |
+| `tools/taskC_judge_study.ipynb` | Colab: the paper's five LLM judges answer the scored items; every answer is saved to Drive; ranks them against the human gold |
+| `tools/taskc_judge_study.py` | Its tool: `inputs` (freeze), `check`, `run`, `export`, `reference-check`, `score` (embedded in the notebook) |
 | `tools/taskc_anatomy.py` | The package's command line, with independent judge requests sent in parallel (same requests and records) |
 | `tests/` | `fixtures/` (small test-only items, practice key and assignments), `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
 
@@ -137,6 +139,20 @@ the judge's response). Problem text from the trace; no answer is included.
 Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
 practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real
 assignments (below).
+
+## Judge study: which LLM judge agrees best with the annotators
+
+`tools/taskC_judge_study.ipynb` (Colab) compares the paper's judges on the 219 scored items.
+
+- **Same questions for everyone.** The items show what the reference judge extracted (a check's target, two claims, a
+  question and its two values). These are frozen, and every judge answers the package's own prompts about them. The
+  reference judge's saved answers are reused only where the prompt is identical (SHA-256).
+- **Stored on Drive (private):** `TaskC/judge_study/<judge>/answers.jsonl.gz` (every raw answer), `TaskC/judges/<judge>.json`
+  (one record per item, in the annotators' answer fields), `TaskC/judge_study/costs.csv`, `TaskC/reports/`.
+- **Score:** Krippendorff's alpha with the adjudicated gold for each measure (A adequate; B response to the doubt; C
+  outcome of the revision; D value used by each later segment), mean over the four, 95% bootstrap over windows with
+  paired differences. An answer the judge could not give counts as a disagreement.
+- **Limit:** the items come from the reference judge's own extraction, which may favour it. Report this with the results.
 
 ## Replacing the data
 
