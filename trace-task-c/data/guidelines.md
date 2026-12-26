@@ -34,13 +34,15 @@ The reasoning that **follows** the doubt is now shown. Decide how it responds to
 - **none**: it carries on as if the doubt had not been raised.
 - **cannot determine**: the text shown does not let you decide.
 
+If the doubt opens a check that verifies the content and reaches a conclusion, that check is the response, even if a change follows later.
+
 For *check*, *revision* and *abandon*, click the **one** following segment that makes up the response (the segment where it happens most clearly).
 
 ## doubt 3 · Is the check real, and is it new?
 
 The response is a check. Two questions:
 
-- **Substantive**: does the check actually perform a verification and reach a conclusion (*"$16 - 20 + 6 = 2$, not 0"*), rather than only announce one (*"Let me verify this… yes, that's right."*)?
+- **Substantive**: does the check actually perform a verification and reach a conclusion (*"$16 - 20 + 6 = 2$, not 0"*), rather than only announce one (*"Let me verify this… yes, that's right."*)? The work may be carried out in the segments right before or after the check. A question without an answer is not a conclusion.
 - **Redundant**: does it repeat an earlier check of the same content, with nothing bearing on that content changed in between? Look back at the reasoning before the doubt.
 
 ## check 1 · Why check here?
@@ -51,8 +53,8 @@ Find the reason, in the reasoning **before** the check, for checking the target 
 
 - **voiced doubt**: a doubt about the target was expressed;
 - **conflicting value**: two results disagree;
-- **recent correction**: the target was just corrected;
-- **risky step**: the step is error-prone, e.g. a long calculation or an unverified assumption;
+- **recent correction**: the target was just introduced as a correction or replacement;
+- **risky step or important result**: one of these holds: the text itself flags the step as error-prone (*"that's getting messy"*, *"I guessed"*, *"approximately"*); it postponed checking the target (*"I'll verify this later"*); or the target is a candidate final answer or a result that the reasoning says it will build on next. A long calculation is not a reason by itself;
 - **none**: nothing in the reasoning gives a reason to check (this excludes the others).
 
 Judge the reason the reasoning gives, not whether the check turned out to be useful.
@@ -60,7 +62,7 @@ Judge the reason the reasoning gives, not whether the check turned out to be use
 ## check 2 · Does the episode check the target?
 
 - **Does the episode assess the target?** *Yes* if the highlighted episode really tests the target content (recomputes it, substitutes it, compares it with something). *No* if it checks something else or does not check at all; the item then ends.
-- **Substantive**: does the check actually perform a verification and reach a conclusion, rather than only announce one? *"$9 - 15 + 6 = 0$ ✓"* is substantive; *"Looks right."* is not.
+- **Substantive**: does the check actually perform a verification and reach a conclusion, rather than only announce one? *"$9 - 15 + 6 = 0$ ✓"* is substantive; *"Looks right."* is not. The work may be carried out in the segments right before or after the check. A question without an answer is not a conclusion. Judging whether an attempt was useful (*"that's not helpful"*) is not a verification.
 
 ## check 3 · Is it a repeat?
 
@@ -98,5 +100,5 @@ Take the time you need. Choose *cannot determine* only if you really cannot deci
 The box names the **question on which the two claims differ**, with its value under each claim, and the later reasoning is shown.
 
 - **Is this the question on which the claims differ?** *No* if the question is wrong or misleading.
-- **Tick every later segment whose content depends on the answer to this question**, i.e. whose content would be different under the other value. Tick *None depend on it* if none does.
-- For each ticked segment, say which value it uses: the **revised** value, the **prior** value, or **unclear**.
+- **Tick every later segment that uses an answer to this question**: it states an answer, computes with it, or states a result derived from it. Do not tick a segment that only mentions the quantity, plans to work it out, or is about another quantity with the same symbol or number. Tick *None depend on it* if none does.
+- For each ticked segment, say which value it uses: the **revised** value, the **prior** value, or **unclear** (it states neither of them as holding, e.g. a third value or only a test of one).
