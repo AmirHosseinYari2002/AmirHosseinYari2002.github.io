@@ -162,6 +162,9 @@ assignments (below).
 - **Same definitions for people and judges.** The guidance and question wording follow the codebook part of the judge prompts
   (a reason to check, a substantive check, a use of the revised question, a doubt settled by its own check). Change one only
   together with the other.
+- **Protocol version 5 of revision propagation:** `tools/incorporation_v5.py <package folder>` changes the package in place: no work
+  note before the answer (it caused provider refusals), and correctly rounded numbers count as the value. Run it on the package of
+  the judge validation **and** of the full run. The tool refuses to mix versions, and `verify-full-run` compares them.
 - **Dry run:** `--provisional-gold <file>` scores against an AI-written reference and marks every output as such. A file with
   `"codebook": "pipeline"` was answered with the judges' own definitions; its labels are used as they are. It tests the
   analysis. It is not human agreement and must not be reported as such.
