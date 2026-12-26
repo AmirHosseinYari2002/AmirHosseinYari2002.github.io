@@ -314,7 +314,7 @@
       const all = [], shownAt = Date.now();
       SEQ.forEach(function (x) { const q = C.problemId(D.byId[x.item_id]); if (all.indexOf(q) < 0) all.push(q); });
       const nItems = SEQ.filter(function (x) { return C.problemId(D.byId[x.item_id]) === scr.pid; }).length;
-      const traj = (D.traj[scr.pid] || {}).segments || [];
+      const T = D.traj[scr.pid] || {}, parts = T.parts || [];
       const ack = h('input#probAck', { type: 'checkbox', onchange: function () { go.disabled = !ack.checked; } });
       const note = h('textarea#probNote', { rows: 3, maxlength: 2000, placeholder: 'Optional: anything in the question or the reasoning that is unclear to you' });
       go.disabled = true;
@@ -329,15 +329,19 @@
       put(host,
         h('p.eyebrow', 'Question ' + (all.indexOf(scr.pid) + 1) + ' of ' + all.length),
         h('h1.h1', 'Read the question and the AI’s reasoning'),
-        h('p.lede', 'An AI model answered this question. Below is its full reasoning, which we want to examine. ' +
+        h('p.lede', 'An AI model answered this question. Below is the part of its reasoning that your items are about, which we want to examine, and its final answer. ' +
           'The reasoning and its final answer are not necessarily correct: they may be correct or incorrect. ' +
           'Read the question and the reasoning carefully: ' +
           'you need to understand them to judge the items. The question stays visible above each item.'),
         h('div.card.probcard',
-          h('p.cap', 'Question'), U.mtext('div.probtext', scr.it.problem.text),
+          h('p.cap', 'Question'), U.mtext('div.probtext', qtext(scr.it.problem.text)),
           h('p.cap', 'AI-generated reasoning'),
-          traj.length ? h('div.trajbox', traj.map(function (sg) { return h('div.trajseg', h('span.trajn', String(sg.idx)), U.mtext('div.trajt', sg.text)); }))
-            : h('p.small.muted', '(The full reasoning is not available.)')),
+          parts.length ? h('div.trajbox', parts.map(function (x, k) {
+            if (x.gap) return h('div.trajgap', '… ' + (k === 0 ? 'Earlier' : 'Later') + ' reasoning not shown (segments ' + x.gap[0] + '–' + x.gap[1] + ') …');
+            return h('div.trajseg', h('span.trajn', String(x.idx)), U.mtext('div.trajt', x.text));
+          })) : h('p.small.muted', '(The reasoning is not available.)'),
+          h('p.cap', 'AI model’s final answer'),
+          T.final_answer ? U.mtext('div.gold', '$\\boxed{' + T.final_answer + '}$') : h('p.small.muted', 'The reasoning ends before giving a final answer.')),
         h('label.ack', ack, ' I have read the question and the AI’s reasoning, and both are clear to me.'),
         h('label.ack-note', note),
         h('div.row', go));
@@ -360,6 +364,8 @@
     window.scrollTo(0, 0);
     go.focus();
   }
+  // LaTeX-style quotes in question texts (``passed'') shown as typographic quotes
+  function qtext(s) { return String(s).replace(/``([\s\S]*?)''/g, '\u201c$1\u201d'); }
   function stats(rows) {
     return h('div.statrow', rows.map(function (r) { return h('div.stat', h('b', String(r[1])), h('span', r[0])); }));
   }
@@ -456,7 +462,7 @@
     // problem
     const pb = $('problemText');
     pb.innerHTML = '';
-    pb.appendChild(U.mtext('div', it.problem.text));
+    pb.appendChild(U.mtext('div', qtext(it.problem.text)));
     // trace and questions
     const tr = $('trace');
     tr.innerHTML = '';

@@ -15,12 +15,12 @@ The first items are practice items: after each one you see the expected answers.
 
 ## doubt 1 · Is it a doubt, and about what?
 
-The **highlighted** segment (amber) was found to voice a doubt. The reasoning that follows it is not shown yet.
+Decide from the text of the **highlighted** segment (amber) whether it voices a doubt; many of them do not. The reasoning that follows it is not shown yet.
 
-**Does it voice a doubt about earlier content?** Answer *yes* if it questions something the reasoning stated before: a value, a step or a claim.
+**Does it voice a doubt about earlier content?** Answer *yes* if it questions something the reasoning stated before (a value, a step or a claim), points out that it conflicts with something, or postpones checking it.
 
 - Doubt: *"Wait, is $x = 4$ really a root?"*, *"Hmm, I'm not sure the sign is right."*
-- Not a doubt: a plain intention to continue (*"Let me now compute the sum"*), or a doubt about something that was never stated.
+- Not a doubt: stating, computing or recalling a result; correcting a result; a new idea or a plan, even as a question (*"Maybe use symmetry?"*); being stuck in general; announcing a check without naming what is checked (*"Let me double-check"*); a doubt about something that was never stated.
 
 **Which segment is doubted?** Click the **one** earlier segment that states the doubted content. If several seem involved, choose the one that states it most directly, and say why in the comment if it matters. Clicking another segment replaces your choice.
 

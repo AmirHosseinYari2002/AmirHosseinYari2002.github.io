@@ -19,7 +19,7 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
 | `ui.js` | Shared DOM helpers (KaTeX, Markdown, hashing) |
 | `config.js` | Backend URL, contact e-mail, data file paths |
 | `data/items.json` | The study items (real Task B gold data) |
-| `data/trajectories.json` | The full AI reasoning of each question, shown on the question screen (`tools/build_trajectories.py`) |
+| `data/trajectories.json` | The AI reasoning of each question (the stretch the items use) and its final answer, shown on the question screen (`tools/build_trajectories.py`) |
 | `data/assignments.json` | Annotators, domains, seeds and **salted hashes** of the access codes and admin code |
 | `data/questions.json` | Wording of every question, option and notice (edit here, not in code) |
 | `data/guidelines.md` | Short introduction + guidance for each step of each item type (placeholder) |
@@ -30,8 +30,10 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
 | `tools/validate.js` | Checks `items.json` (and exports) before deploying |
 | `tools/taskC_measures.ipynb` | Colab: runs the four measures on the Task B gold data and builds `items.json` |
 | `tools/taskb_gold_run.py`, `tools/taskc_export_measures.py`, `tools/build_items.py` | The notebook's steps (embedded in it) |
+| `tools/taskC_judge_study.ipynb` | Colab: the paper's five LLM judges answer the scored items; every answer is saved to Drive; ranks them against the human gold |
+| `tools/taskc_judge_study.py` | Its tool: `inputs` (freeze), `check`, `run`, `export`, `reference-check`, `score`, `verify-full-run` (embedded in the notebook) |
 | `tools/taskc_anatomy.py` | The package's command line, with independent judge requests sent in parallel (same requests and records) |
-| `tests/` | `fixtures/` (small test-only items, practice key and assignments), `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py` |
+| `tests/` | `fixtures/` (small test-only items, practice key and assignments), `core.test.js` (Node), `e2e.js` (Playwright): the acceptance checklist; `build_items_test.py`, `judge_score_test.py` |
 
 ## Test mode and saved data
 
@@ -55,7 +57,7 @@ labels): see [Real items from the Task B gold data](#real-items-from-the-task-b-
    **Guidance** button above the questions shows the current step again (`guide_reopened`), and **Guidelines** in the
    top bar opens a side panel with the current step first, then the introduction and every step.
    **Question screen**: before the first item of each question (problem), the annotator reads the question and the
-   AI model's **full reasoning** (`data/trajectories.json`, one trajectory per question), told that it is AI-generated,
+   part of the AI model's reasoning that the items use, with gap markers for the rest, and its final answer (`data/trajectories.json`, one per question), told that it is AI-generated,
    that we want to examine it, and that it and its final answer may be correct or incorrect. No reference answer is
    shown anywhere. The annotator ticks “I have read the question and the AI’s reasoning, and both are clear to me”
    (Continue stays disabled until then); an optional box takes anything unclear. Each acknowledgement (`problem_id`,
@@ -137,6 +139,29 @@ the judge's response). Problem text from the trace; no answer is included.
 Then copy `TaskC/site/items.json` to `data/items.json`, write the practice key (your own expected answers for the
 practice items listed in `TaskC/private/practice_key_template.json`) to `data/practice_key.json`, and make real
 assignments (below).
+
+## Judge study: which LLM judge agrees best with the annotators
+
+`tools/taskC_judge_study.ipynb` (Colab) compares the paper's judges on the 219 scored items.
+
+- **Same questions for everyone.** The items show what the reference judge extracted (a check's target, two claims, a
+  question and its two values). These are frozen, and every judge answers the package's own prompts about them. The
+  reference judge's saved answers are reused only where the prompt is identical (SHA-256).
+- **Stored on Drive (private):** `TaskC/judge_study/<judge>/answers.jsonl.gz` (every raw answer), `TaskC/judges/<judge>.json`
+  (one record per item, in the annotators' answer fields), `TaskC/judge_study/costs.csv`, `TaskC/reports/`.
+- **Score:** Krippendorff's alpha with the adjudicated gold for each measure (A adequate; B response to the doubt; C
+  outcome of the revision; D value used by each later segment), mean over the four, 95% bootstrap over windows with
+  paired differences. An answer the judge could not give counts as a disagreement.
+- **Same rules as the full run.** The labels compared are the ones the full run reports. The annotators' answers go through
+  the steps the package does in code: a check is redundant only if the code found an earlier check, and a doubt is answered
+  by a check or a revision according to the operation label of the responding segment. The answers as given are reported too.
+- **Acceptance rule, fixed before any human gold:** *supported* = alpha at least 0.80, or at least 0.667 and not worse than
+  a second human (margin 0.10); *tentative* = one of the two; otherwise *not supported*. Do not change it after seeing results.
+- **Full-run check:** `verify-full-run` reads a finished run and compares judge, settings, prompts and answer schemas with
+  the validated ones. The validation holds for the full run only when it says `identical: true`.
+- **Dry run:** `--provisional-gold <file>` scores against an AI-written reference and marks every output as such. It tests the
+  analysis. It is not human agreement and must not be reported as such.
+- **Limit:** the items come from the reference judge's own extraction, which may favour it. Report this with the results.
 
 ## Replacing the data
 
@@ -228,6 +253,7 @@ Enter the admin code; *Load from server* (or *Load export files…*); choose *St
 node trace-task-c/tests/core.test.js     # validation, block order for 84 items, stage rules, adjudication and gold
 node trace-task-c/tests/e2e.js           # acceptance checklist in headless Chromium (needs playwright)
 python3 trace-task-c/tests/build_items_test.py   # items from a synthetic measures file
+python3 trace-task-c/tests/judge_score_test.py   # rules of the judge study: labels, acceptance rule (needs numpy)
 ```
 
 The tests use `tests/fixtures/` (three small items in domain `math`; annotators `T1`/`T2`, codes `test1`/`test2`, admin
